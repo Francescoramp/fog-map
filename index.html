@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0b09">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Fog Map</title>
+<meta name="description" content="A fog-of-war map of the real world: the map starts dark and lifts wherever you walk.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: an adventurer's journal, quiet and atmospheric
+   IDEA: an old campaign map hidden under the fog of war
+   PICTURE: the map itself, parchment-toned streets under a textured black shroud
+   COLOUR and TYPE: shroud black, parchment, tarnished gold; Cinzel + Alegreya Sans
+   LAYOUT: full-bleed map, slim header with stats, thumb bar at the bottom */
+:root{--fog:#0d0b09;--panel:rgba(22,18,14,.92);--line:rgba(224,176,74,.35);--gold:#e0b04a;--gold2:#b8862b;--parch:#eadcbc;--ink:#f1e6cc;--muted:#bfae8a;--bad:#e8806a;color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--fog);color:var(--ink);font:16px/1.45 'Alegreya Sans',system-ui,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0;background:var(--fog)}
+.leaflet-container{background:var(--fog);font:inherit}
+.leaflet-tile-pane{filter:sepia(.55) saturate(.85) brightness(.95) contrast(1.05)}
+.vign{position:fixed;inset:0;pointer-events:none;z-index:900;box-shadow:inset 0 0 120px 30px rgba(0,0,0,.6)}
+.hud{position:fixed;top:0;left:0;right:0;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(env(safe-area-inset-top) + 12px) 16px 22px;background:linear-gradient(rgba(13,11,9,.92),rgba(13,11,9,0));pointer-events:none}
+.brand{font:700 21px/1 Cinzel,serif;color:var(--gold);white-space:nowrap}
+.stats{font-size:14px;color:var(--muted);text-align:right;line-height:1.3}
+.stats b{color:var(--ink);font-weight:700;white-space:nowrap}
+.status{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 100px);z-index:1000;width:max-content;max-width:calc(100% - 32px);padding:8px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px;color:var(--muted);text-align:center}
+.status.err{color:var(--bad);border-color:rgba(232,128,106,.5)}
+.bar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 28px);z-index:1000;display:flex;justify-content:center;align-items:center;gap:14px;padding:0 16px}
+button{font:inherit;cursor:pointer}
+.go{min-height:56px;padding:0 26px;border-radius:999px;border:1px solid #f3cf7a;background:linear-gradient(#e6b955,#b8862b);color:#1d1407;font:700 17px/1 Cinzel,serif;box-shadow:0 6px 20px rgba(0,0,0,.5);white-space:nowrap}
+.go.on{background:var(--panel);color:var(--gold);border-color:var(--gold)}
+.icon{width:52px;height:52px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);color:var(--gold);padding:0}
+.icon.off{color:var(--muted)}
+.icon svg{width:24px;height:24px}
+button:focus-visible,.btn:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+.leaflet-control-attribution{background:rgba(13,11,9,.7)!important;color:var(--muted)!important;font-size:11px}
+.leaflet-control-attribution a{color:var(--parch)!important}
+.me i{display:block;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,#fff3c4 0 30%,#e0b04a 31% 58%,rgba(224,176,74,0) 62%);box-shadow:0 0 0 2px rgba(13,11,9,.8),0 0 14px 4px rgba(224,176,74,.6);animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 2px rgba(13,11,9,.8),0 0 26px 9px rgba(224,176,74,.3)}}
+@media(prefers-reduced-motion:reduce){.me i{animation:none}}
+dialog{border:1px solid var(--line);border-radius:16px;background:#17130f;color:var(--ink);padding:20px;width:min(440px,calc(100% - 32px));max-height:85dvh;overflow:auto}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{font:700 22px/1.1 Cinzel,serif;color:var(--gold);margin:0 0 10px}
+dialog p{margin:0 0 6px;color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid rgba(224,176,74,.15)}
+.row small{display:block;color:var(--muted);font-size:13px}
+output{font-weight:700;white-space:nowrap}
+input[type=range]{width:100%;accent-color:var(--gold);margin:0 0 8px;min-height:32px}
+select{font:inherit;font-size:16px;background:#221b14;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
+.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#221b14;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;font-size:16px}
+.btn.danger{border-color:rgba(232,128,106,.5);color:var(--bad)}
+.btn.primary{background:var(--gold2);color:#1d1407;border-color:var(--gold);font-weight:700}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
+.tip{font-size:13px;color:var(--muted);margin:14px 0 0}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="vign"></div>
+<header class="hud">
+  <div class="brand">Fog Map</div>
+  <div class="stats"><b id="sArea">0 m²</b> revealed<br><b id="sDist">0 m</b> walked</div>
+</header>
+<div id="status" class="status">Loading the map…</div>
+<nav class="bar">
+  <button id="btnMenu" class="icon" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  <button id="btnGo" class="go">Start exploring</button>
+  <button id="btnCenter" class="icon" aria-label="Center on me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+</nav>
+
+<dialog id="menu">
+  <h2>Expedition settings</h2>
+  <div class="row"><div><label for="rad">Reveal radius</label><small>How far around you the fog lifts</small></div><output id="radOut">35 m</output></div>
+  <input type="range" id="rad" min="15" max="80" step="5">
+  <div class="row"><div><label for="acc">Ignore GPS worse than</label><small>Filters jumpy readings near tall buildings</small></div>
+    <select id="acc"><option value="20">±20 m</option><option value="40">±40 m</option><option value="75">±75 m</option><option value="150">±150 m</option></select></div>
+  <div class="row"><div>Demo walk<small>A simulated stroll from the map centre, kept separate from your real map</small></div><button class="btn" id="btnDemo">Try it</button></div>
+  <div class="grid">
+    <button class="btn" id="btnExport">Export backup</button>
+    <label class="btn" for="fileIn" tabindex="0">Import backup</label>
+    <button class="btn danger" id="btnReset">Reset map</button>
+    <button class="btn primary" id="btnClose">Done</button>
+  </div>
+  <input type="file" id="fileIn" accept=".json,application/json" hidden>
+  <p class="tip">Keep the screen on while you walk: browsers pause GPS when the phone is locked. While exploring, the app asks the phone to stay awake. Your map is saved on this phone; export a backup now and then.</p>
+</dialog>
+
+<dialog id="confirm">
+  <h2>Reset the map?</h2>
+  <p>Every revealed street goes back under the fog. Export a backup first if you might want it back.</p>
+  <div class="grid"><button class="btn" id="noReset">Keep my map</button><button class="btn danger" id="yesReset">Reset</button></div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const cfg = Object.assign({ radius: 35, maxAcc: 40, view: null }, LS.get('fog-cfg', {}));
+const saveCfg = () => LS.set('fog-cfg', cfg);
+const toRad = Math.PI / 180, M = 111320;
+const G = 8;   // m: dedup grid for stored points
+const A = 10;  // m: grid for area estimate
+
+function dist(a, b) {
+  const dLat = (b[0] - a[0]) * toRad, dLng = (b[1] - a[1]) * toRad;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * toRad) * Math.cos(b[0] * toRad) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(x));
+}
+function status(msg, err) { const s = $('status'); s.textContent = msg; s.classList.toggle('err', !!err); }
+function localDate() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+
+/* ---------- map ---------- */
+const map = L.map('map', { zoomControl: false, zoomAnimation: false, minZoom: 3, maxZoom: 19 });
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+map.attributionControl.setPrefix(false);
+if (cfg.view) map.setView([cfg.view[0], cfg.view[1]], cfg.view[2]); else map.setView([30, 0], 3);
+
+/* ---------- fog layer ---------- */
+const pane = map.createPane('fog');
+pane.style.zIndex = 350; pane.style.pointerEvents = 'none';
+const cv = L.DomUtil.create('canvas', '', pane);
+const ctx = cv.getContext('2d');
+
+const brush = document.createElement('canvas');
+brush.width = brush.height = 128;
+{
+  const b = brush.getContext('2d'), g = b.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.68, 'rgba(0,0,0,1)');
+  g.addColorStop(0.86, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  b.fillStyle = g; b.fillRect(0, 0, 128, 128);
+}
+const tex = document.createElement('canvas');
+tex.width = tex.height = 180;
+{
+  const t = tex.getContext('2d');
+  t.fillStyle = '#0d0b09'; t.fillRect(0, 0, 180, 180);
+  for (let i = 0; i < 1800; i++) {
+    t.fillStyle = `rgba(${150 + Math.random() * 60 | 0},${115 + Math.random() * 40 | 0},70,${Math.random() * 0.07})`;
+    t.fillRect(Math.random() * 180, Math.random() * 180, 2, 2);
+  }
+}
+const fogFill = ctx.createPattern(tex, 'repeat');
+
+let S = null, store = 'fog-data';
+function draw() {
+  if (!S) return;
+  const s = map.getSize(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.round(s.x * dpr), h = Math.round(s.y * dpr);
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; cv.style.width = s.x + 'px'; cv.style.height = s.y + 'px'; }
+  L.DomUtil.setPosition(cv, map.containerPointToLayerPoint([0, 0]));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, s.x, s.y);
+  ctx.fillStyle = fogFill; ctx.fillRect(0, 0, s.x, s.y);
+  ctx.globalCompositeOperation = 'destination-out';
+  const c = map.getCenter();
+  const mpp = 40075016.686 * Math.cos(c.lat * toRad) / 2 ** (map.getZoom() + 8);
+  const r = Math.max(2.5, cfg.radius * 1.3 / mpp), d = r * 2;
+  for (const p of S.pts) {
+    const q = map.latLngToContainerPoint(p);
+    if (q.x < -r || q.y < -r || q.x > s.x + r || q.y > s.y + r) continue;
+    ctx.drawImage(brush, q.x - r, q.y - r, d, d);
+  }
+}
+map.on('move zoom viewreset resize', draw);
+map.on('moveend', () => { const c = map.getCenter(); cfg.view = [c.lat, c.lng, map.getZoom()]; saveCfg(); });
+
+/* ---------- explored data ---------- */
+function key8(p) { return Math.round(p[0] * M / G) + ',' + Math.round(p[1] * M * Math.cos(p[0] * toRad) / G); }
+function mark(p) {
+  const r = cfg.radius, cl = Math.cos(p[0] * toRad), y0 = p[0] * M / A, x0 = p[1] * M * cl / A;
+  const n = Math.ceil(r / A), cy = Math.round(y0), cx = Math.round(x0);
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    const dy = (cy + i - y0) * A, dx = (cx + j - x0) * A;
+    if (dx * dx + dy * dy <= r * r) S.area.add((cy + i) + ',' + (cx + j));
+  }
+}
+function load(key) {
+  store = key;
+  const d = LS.get(key, { pts: [], dist: 0 });
+  S = { pts: [], dist: +d.dist || 0, keys: new Set(), area: new Set(), last: null };
+  for (const p of (Array.isArray(d.pts) ? d.pts : [])) reveal(p);
+  stats(); draw();
+}
+function save() { LS.set(store, { v: 1, pts: S.pts, dist: Math.round(S.dist) }); }
+function reveal(p) {
+  if (!Array.isArray(p) || !isFinite(p[0]) || !isFinite(p[1])) return false;
+  const k = key8(p);
+  if (S.keys.has(k)) return false;
+  S.keys.add(k);
+  p = [+(+p[0]).toFixed(6), +(+p[1]).toFixed(6)];
+  S.pts.push(p); mark(p);
+  return true;
+}
+function stats() {
+  const a = S.area.size * A * A;
+  $('sArea').textContent = a < 1e5 ? (Math.round(a / 100) * 100).toLocaleString() + ' m²' : (a / 1e6).toFixed(2) + ' km²';
+  $('sDist').textContent = S.dist < 1000 ? Math.round(S.dist) + ' m' : (S.dist / 1000).toFixed(2) + ' km';
+}
+
+/* ---------- position ---------- */
+let me = null, accC = null, follow = true;
+function you(p, acc) {
+  if (!me) {
+    me = L.marker(p, { icon: L.divIcon({ className: 'me', html: '<i></i>', iconSize: [22, 22] }), interactive: false }).addTo(map);
+    accC = L.circle(p, { radius: acc, color: '#e0b04a', weight: 1, opacity: 0.6, fillOpacity: 0.07, interactive: false }).addTo(map);
+    map.setView(p, Math.max(map.getZoom(), 17));
+  } else {
+    me.setLatLng(p); accC.setLatLng(p).setRadius(acc);
+    if (follow) map.panTo(p, { animate: true, duration: 0.25 });
+  }
+}
+function clearYou() { if (me) { me.remove(); accC.remove(); me = null; accC = null; } }
+map.on('dragstart', () => { follow = false; $('btnCenter').classList.add('off'); });
+
+function onFix(lat, lng, acc) {
+  const p = [lat, lng];
+  you(p, acc);
+  if (acc > cfg.maxAcc) { status(`Weak GPS (±${Math.round(acc)} m), waiting for a better fix`, true); return; }
+  if (!demo) status(`Exploring · GPS ±${Math.round(acc)} m`);
+  let changed = false;
+  if (S.last) {
+    const d = dist(S.last, p);
+    if (d >= Math.max(3, acc * 0.5)) {
+      if (d < 200) {           // fill short gaps between fixes so the trail is continuous
+        S.dist += d;
+        const steps = Math.floor(d / G);
+        for (let i = 1; i < steps; i++) {
+          const t = i / steps;
+          changed = reveal([S.last[0] + (p[0] - S.last[0]) * t, S.last[1] + (p[1] - S.last[1]) * t]) || changed;
+        }
+      }
+      S.last = p;
+    }
+  } else S.last = p;
+  changed = reveal(p) || changed;
+  if (changed) { save(); draw(); }
+  stats();
+}
+
+/* ---------- tracking ---------- */
+let watch = null, wake = null, demo = null;
+async function lock() { try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
+function unlock() { if (wake) { wake.release().catch(() => {}); wake = null; } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (watch !== null || demo)) lock(); });
+
+function setGo(on, isDemo) {
+  const b = $('btnGo');
+  b.classList.toggle('on', on);
+  b.textContent = on ? (isDemo ? 'Stop demo' : 'Pause') : 'Start exploring';
+}
+function start() {
+  if (!window.isSecureContext) { status('Location needs a secure (https) page. See the setup notes.', true); return; }
+  if (!('geolocation' in navigator)) { status('This browser has no location access.', true); return; }
+  status('Looking for GPS…');
+  follow = true; $('btnCenter').classList.remove('off');
+  watch = navigator.geolocation.watchPosition(
+    pos => onFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
+    err => {
+      const m = { 1: 'Location permission denied. Allow it for this site in Chrome settings.', 2: 'Position unavailable. Try outdoors.', 3: 'GPS is slow to answer, still trying…' };
+      status(m[err.code] || err.message, true);
+      if (err.code === 1) stop();
+    },
+    { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
+  lock(); setGo(true);
+}
+function stop() {
+  if (watch !== null) navigator.geolocation.clearWatch(watch);
+  watch = null; unlock(); setGo(false);
+  status('Paused. Your map is saved.');
+}
+function startDemo() {
+  if (watch !== null) stop();
+  clearYou();
+  LS.set('fog-demo', { pts: [], dist: 0 });
+  load('fog-demo');
+  if (map.getZoom() < 16) map.setZoom(17);
+  const c = map.getCenter();
+  let p = [c.lat, c.lng], h = Math.random() * Math.PI * 2;
+  follow = true; $('btnCenter').classList.remove('off');
+  demo = setInterval(() => {
+    h += (Math.random() - 0.5) * 0.5;
+    if (Math.random() < 0.03) h += Math.PI / 2 * (Math.random() < 0.5 ? 1 : -1);
+    p = [p[0] + Math.cos(h) * 7 / M, p[1] + Math.sin(h) * 7 / (M * Math.cos(p[0] * toRad))];
+    onFix(p[0], p[1], 6);
+  }, 250);
+  lock(); setGo(true, true);
+  status('Demo walk: simulated position, separate from your real map');
+}
+function stopDemo() {
+  if (!demo) return;
+  clearInterval(demo); demo = null; unlock();
+  clearYou(); load('fog-data'); setGo(false);
+  status('Demo finished. Back to your real map.');
+}
+
+$('btnGo').addEventListener('click', () => { if (demo) stopDemo(); else if (watch !== null) stop(); else start(); });
+$('btnCenter').addEventListener('click', () => {
+  follow = true; $('btnCenter').classList.remove('off');
+  if (me) map.setView(me.getLatLng(), Math.max(map.getZoom(), 16));
+  else if (watch === null && !demo) start();
+});
+
+/* ---------- settings ---------- */
+const menu = $('menu'), confirmD = $('confirm');
+$('btnMenu').addEventListener('click', () => {
+  $('rad').value = cfg.radius; $('radOut').textContent = cfg.radius + ' m';
+  $('acc').value = String(cfg.maxAcc);
+  $('btnDemo').textContent = demo ? 'Stop' : 'Try it';
+  menu.showModal();
+});
+$('btnClose').addEventListener('click', () => menu.close());
+menu.addEventListener('click', e => { if (e.target === menu) menu.close(); });
+$('rad').addEventListener('input', e => {
+  cfg.radius = +e.target.value; $('radOut').textContent = cfg.radius + ' m'; saveCfg();
+  S.area = new Set(); S.pts.forEach(mark); stats(); draw();
+});
+$('acc').addEventListener('change', e => { cfg.maxAcc = +e.target.value; saveCfg(); });
+$('btnDemo').addEventListener('click', () => { menu.close(); if (demo) stopDemo(); else startDemo(); });
+$('btnExport').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ app: 'fog-map', v: 1, pts: S.pts, dist: Math.round(S.dist) })], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `fog-map-${localDate()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+});
+$('fileIn').addEventListener('change', async e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!d || !Array.isArray(d.pts)) throw new Error('bad');
+    if (demo) stopDemo();
+    let n = 0;
+    for (const p of d.pts) if (reveal(p)) n++;
+    S.dist = Math.max(S.dist, +d.dist || 0);
+    save(); stats(); draw(); menu.close();
+    status(`Imported ${n.toLocaleString()} new places.`);
+  } catch (err) { status('That file is not a Fog Map backup.', true); }
+});
+$('btnReset').addEventListener('click', () => { menu.close(); confirmD.showModal(); });
+$('noReset').addEventListener('click', () => confirmD.close());
+$('yesReset').addEventListener('click', () => {
+  confirmD.close();
+  S.pts = []; S.keys.clear(); S.area.clear(); S.dist = 0; S.last = null;
+  save(); stats(); draw();
+  status('The fog has returned. Everything is unexplored again.');
+});
+
+/* ---------- boot ---------- */
+load('fog-data');
+status(S.pts.length ? 'Welcome back. Tap Start exploring to continue.' : 'The world is unexplored. Tap Start exploring.');
+}
+</script>
+</body>
+</html>
