@@ -1,0 +1,8 @@
+{
+  "appId": "com.fogmap.app",
+  "appName": "Fog Map",
+  "webDir": "www",
+  "android": {
+    "useLegacyBridge": true
+  }
+}
