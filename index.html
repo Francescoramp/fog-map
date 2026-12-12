@@ -420,8 +420,11 @@ const F = '[highway~"^(primary|secondary|tertiary|unclassified|residential|livin
 const SV = '[highway=service][access!~"^(private|no)$"]';
 const waysIn = f => `(way${F}${f};way${SV}[!service]${f};way${SV}[service=alley]${f};)`;
 function endpoints(lat, lon) {
-  const vk = 'https://maps.vk.com/osm/tools/overpass/api/interpreter', dr = 'https://ovp.dresel.systems/api/interpreter', pc = 'https://overpass.private.coffee/api/interpreter';
-  return (lat > 34 && lat < 72 && lon > -25 && lon < 45) ? [dr, vk, pc] : [vk, pc];
+  const vk = 'https://maps.vk.com/osm/tools/overpass/api/interpreter', pc = 'https://overpass.private.coffee/api/interpreter';
+  const dr = r => `https://ovp.dresel.systems/${r}/interpreter`;   // fast regional servers
+  if (lat > 34 && lat < 72 && lon > -25 && lon < 45) return [dr('api'), vk, pc];          // Europe
+  if (lat > 15 && lat < 84 && lon > -170 && lon < -50) return [dr('api-na'), vk, pc];     // North America
+  return [vk, pc];
 }
 async function overpass(q, lat, lon, ms) {
   let err = null;
@@ -432,7 +435,7 @@ async function overpass(q, lat, lon, ms) {
       const t = await r.text();
       let j = null; try { j = JSON.parse(t); } catch (e) {}
       if (r.ok && j && Array.isArray(j.elements) && !(j.remark && /error/i.test(j.remark))) return j;
-      err = new Error(new URL(u).host + ' answered ' + r.status + (j && j.remark ? ' (' + j.remark.slice(0, 60) + ')' : ''));
+      err = new Error(new URL(u).host + (r.ok ? ' sent an error instead of data' : ' answered ' + r.status) + (j && j.remark ? ' (' + j.remark.slice(0, 60) + ')' : ''));
     } catch (e) { err = new Error(new URL(u).host + ': ' + (e.name === 'AbortError' ? 'no answer in ' + Math.round(ms / 1000) + ' s' : e.message || e)); }
     finally { clearTimeout(tm); }
     await sleep(1500);
