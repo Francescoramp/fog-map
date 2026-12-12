@@ -3,95 +3,139 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0d0b09">
+<meta name="theme-color" content="#111827">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Fog Map</title>
-<meta name="description" content="A fog-of-war map of the real world: the map starts dark and lifts wherever you walk.">
+<meta name="description" content="A fog-of-war map of the real world: the map starts dark and lifts wherever you walk, counting the streets you have explored.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-/* VOICE: an adventurer's journal, quiet and atmospheric
-   IDEA: an old campaign map hidden under the fog of war
-   PICTURE: the map itself, parchment-toned streets under a textured black shroud
-   COLOUR and TYPE: shroud black, parchment, tarnished gold; Cinzel + Alegreya Sans
-   LAYOUT: full-bleed map, slim header with stats, thumb bar at the bottom */
-:root{--fog:#0d0b09;--panel:rgba(22,18,14,.92);--line:rgba(224,176,74,.35);--gold:#e0b04a;--gold2:#b8862b;--parch:#eadcbc;--ink:#f1e6cc;--muted:#bfae8a;--bad:#e8806a;color-scheme:dark}
+/* VOICE: calm, modern utility with a game's sense of progress
+   IDEA: a clean city map hidden under fog that you clear by walking
+   PICTURE: the map itself: light grey streets, navy fog with a teal edge, teal walked streets
+   COLOUR and TYPE: navy #111827, grey map, teal #14b8a6 accent; Inter
+   LAYOUT: full-bleed map, status card on top, thumb bar below, one sheet with tabs */
+:root{--fog:#111827;--panel:rgba(17,24,39,.88);--card:#1f2937;--card2:#374151;--line:rgba(255,255,255,.08);--ink:#f9fafb;--muted:#9ca3af;--teal:#14b8a6;--teal2:#0d9488;--bad:#f87171;color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:var(--fog);color:var(--ink);font:16px/1.45 'Alegreya Sans',system-ui,sans-serif;overflow:hidden}
+html,body{margin:0;height:100%;background:var(--fog);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 #map{position:fixed;inset:0;background:var(--fog)}
 .leaflet-container{background:var(--fog);font:inherit}
-.leaflet-tile-pane{filter:sepia(.55) saturate(.85) brightness(.95) contrast(1.05)}
-.vign{position:fixed;inset:0;pointer-events:none;z-index:900;box-shadow:inset 0 0 120px 30px rgba(0,0,0,.6)}
-.hud{position:fixed;top:0;left:0;right:0;z-index:1000;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(env(safe-area-inset-top) + 12px) 16px 22px;background:linear-gradient(rgba(13,11,9,.92),rgba(13,11,9,0));pointer-events:none}
-.brand{font:700 21px/1 Cinzel,serif;color:var(--gold);white-space:nowrap}
-.stats{font-size:14px;color:var(--muted);text-align:right;line-height:1.3}
-.stats b{color:var(--ink);font-weight:700;white-space:nowrap}
-.status{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 100px);z-index:1000;width:max-content;max-width:calc(100% - 32px);padding:8px 16px;border-radius:999px;background:var(--panel);border:1px solid var(--line);font-size:14px;color:var(--muted);text-align:center}
-.status.err{color:var(--bad);border-color:rgba(232,128,106,.5)}
-.bar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 28px);z-index:1000;display:flex;justify-content:center;align-items:center;gap:14px;padding:0 16px}
+.leaflet-tile-pane{filter:grayscale(1) brightness(1.08) contrast(.9)}
+.leaflet-control-attribution{background:rgba(17,24,39,.7)!important;color:var(--muted)!important;font-size:11px}
+.leaflet-control-attribution a{color:#d1d5db!important}
 button{font:inherit;cursor:pointer}
-.go{min-height:56px;padding:0 26px;border-radius:999px;border:1px solid #f3cf7a;background:linear-gradient(#e6b955,#b8862b);color:#1d1407;font:700 17px/1 Cinzel,serif;box-shadow:0 6px 20px rgba(0,0,0,.5);white-space:nowrap}
-.go.on{background:var(--panel);color:var(--gold);border-color:var(--gold)}
-.icon{width:52px;height:52px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:1px solid var(--line);color:var(--gold);padding:0}
+button:focus-visible,.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+.top{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:12px;z-index:1000;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-radius:18px;background:var(--panel);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);color:inherit;text-align:left}
+.top>div:first-child{min-width:0}
+.place{display:block;font-weight:700;font-size:17px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub{display:block;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sub b{color:var(--teal);font-weight:700}
+.nums{text-align:right;flex:none}
+.nums b{display:block;font-size:16px;white-space:nowrap}
+.nums span{font-size:13px;color:var(--muted);white-space:nowrap}
+.status{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);z-index:1000;width:max-content;max-width:calc(100% - 32px);padding:7px 14px;border-radius:14px;background:var(--panel);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);font-size:13px;color:#d1d5db;text-align:center}
+.status.err{color:var(--bad)}
+.bar{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 26px);z-index:1000;display:flex;justify-content:center;align-items:center;gap:14px;padding:0 16px}
+.go{min-height:54px;padding:0 28px;border-radius:27px;border:0;background:var(--teal);color:#042f2a;font-weight:700;font-size:17px;box-shadow:0 6px 20px rgba(0,0,0,.35);white-space:nowrap}
+.go.on{background:var(--panel);color:var(--teal);box-shadow:inset 0 0 0 1.5px var(--teal),0 6px 20px rgba(0,0,0,.35)}
+.icon{width:50px;height:50px;flex:none;border-radius:50%;display:grid;place-items:center;padding:0;background:var(--panel);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);color:var(--ink)}
 .icon.off{color:var(--muted)}
-.icon svg{width:24px;height:24px}
-button:focus-visible,.btn:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
-.leaflet-control-attribution{background:rgba(13,11,9,.7)!important;color:var(--muted)!important;font-size:11px}
-.leaflet-control-attribution a{color:var(--parch)!important}
-.me i{display:block;width:22px;height:22px;border-radius:50%;background:radial-gradient(circle,#fff3c4 0 30%,#e0b04a 31% 58%,rgba(224,176,74,0) 62%);box-shadow:0 0 0 2px rgba(13,11,9,.8),0 0 14px 4px rgba(224,176,74,.6);animation:pulse 2s ease-in-out infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 2px rgba(13,11,9,.8),0 0 26px 9px rgba(224,176,74,.3)}}
-@media(prefers-reduced-motion:reduce){.me i{animation:none}}
-dialog{border:1px solid var(--line);border-radius:16px;background:#17130f;color:var(--ink);padding:20px;width:min(440px,calc(100% - 32px));max-height:85dvh;overflow:auto}
-dialog::backdrop{background:rgba(0,0,0,.6)}
-dialog h2{font:700 22px/1.1 Cinzel,serif;color:var(--gold);margin:0 0 10px}
-dialog p{margin:0 0 6px;color:var(--muted)}
-.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid rgba(224,176,74,.15)}
+.icon svg{width:22px;height:22px}
+.me i{display:block;width:20px;height:20px;border-radius:50%;background:var(--teal);border:3px solid #fff;box-shadow:0 0 0 6px rgba(20,184,166,.25),0 2px 6px rgba(0,0,0,.4)}
+dialog{border:0;padding:0;background:var(--fog);color:var(--ink);width:100%;max-width:520px;max-height:88dvh;margin:auto auto 0;border-radius:22px 22px 0 0;flex-direction:column;overflow:hidden}
+dialog[open]{display:flex}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+@media(min-width:600px){dialog{margin:auto;border-radius:22px}}
+.shead{display:flex;align-items:center;gap:8px;padding:14px 14px 6px}
+.tabs{flex:1;display:flex;gap:4px;padding:4px;background:var(--card);border-radius:12px}
+.tabs button{flex:1;min-height:40px;border:0;border-radius:9px;background:transparent;color:var(--muted);font-weight:600;font-size:15px}
+.tabs button[aria-selected=true]{background:var(--card2);color:var(--ink)}
+.x{width:44px;height:44px;flex:none;border-radius:50%;border:0;background:var(--card);color:var(--ink);display:grid;place-items:center;padding:0}
+.x svg{width:18px;height:18px}
+.pane{padding:10px 16px calc(env(safe-area-inset-bottom) + 20px);overflow-y:auto}
+.card{padding:12px 14px;border-radius:14px;background:var(--card);margin:0 0 8px}
+.card.city{background:#113c38}
+.r1{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc{font-weight:700;color:var(--teal);white-space:nowrap}
+.prog{height:6px;border-radius:3px;background:var(--card2);margin:8px 0 6px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--teal);border-radius:3px;min-width:2px}
+.meta{font-size:13px;color:var(--muted)}
+.dlist{margin:0 0 14px 14px}
+.note{font-size:13px;color:var(--muted);margin:4px 0 12px}
+.note.err{color:var(--bad)}
+.note b{color:var(--ink)}
+.empty{color:var(--muted);text-align:center;padding:24px 8px;margin:0}
+.tot{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-bottom:10px}
+.tot>div{background:var(--card);border-radius:14px;padding:12px}
+.tot span{display:block;font-size:13px;color:var(--muted)}
+.tot b{display:block;font-size:20px;white-space:nowrap}
+.tot small{font-size:12px;color:var(--muted)}
+.walk{padding:12px 2px;border-top:1px solid var(--line)}
+.tm{color:var(--muted);font-size:14px;white-space:nowrap}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
 .row small{display:block;color:var(--muted);font-size:13px}
 output{font-weight:700;white-space:nowrap}
-input[type=range]{width:100%;accent-color:var(--gold);margin:0 0 8px;min-height:32px}
-select{font:inherit;font-size:16px;background:#221b14;color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:44px}
-.btn{min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#221b14;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;font-size:16px}
-.btn.danger{border-color:rgba(232,128,106,.5);color:var(--bad)}
-.btn.primary{background:var(--gold2);color:#1d1407;border-color:var(--gold);font-weight:700}
+input[type=range]{width:100%;accent-color:var(--teal);margin:0 0 8px;min-height:32px}
+select{font:inherit;font-size:16px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:44px}
+.btn{min-height:44px;padding:0 14px;border-radius:12px;border:0;background:var(--card);color:var(--ink);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;cursor:pointer;font-size:16px;font-weight:500}
+.btn.danger{color:var(--bad)}
+.btn.primary{background:var(--teal);color:#042f2a;font-weight:700}
 .grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
 .tip{font-size:13px;color:var(--muted);margin:14px 0 0}
+#confirm{max-width:400px;margin:auto;border-radius:22px;padding:20px;display:none}
+#confirm[open]{display:block}
+#confirm h2{font-size:20px;margin:0 0 8px}
+#confirm p{color:var(--muted);margin:0}
 </style>
 </head>
 <body>
 <div id="map"></div>
-<div class="vign"></div>
-<header class="hud">
-  <div class="brand">Fog Map</div>
-  <div class="stats"><b id="sArea">0 m²</b> revealed<br><b id="sDist">0 m</b> walked</div>
-</header>
+<button class="top" id="top" aria-label="Open places">
+  <div><span class="place" id="hPlace">Fog Map</span><span class="sub" id="hSub">Walk to clear the fog</span></div>
+  <div class="nums"><b id="hArea">0 m²</b><span id="hDist">0 m walked</span></div>
+</button>
 <div id="status" class="status">Loading the map…</div>
 <nav class="bar">
-  <button id="btnMenu" class="icon" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+  <button id="btnMenu" class="icon" aria-label="Places, history and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
   <button id="btnGo" class="go">Start exploring</button>
   <button id="btnCenter" class="icon" aria-label="Center on me"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
 </nav>
 
-<dialog id="menu">
-  <h2>Expedition settings</h2>
-  <div class="row"><div><label for="rad">Reveal radius</label><small>How far around you the fog lifts</small></div><output id="radOut">35 m</output></div>
-  <input type="range" id="rad" min="15" max="80" step="5">
-  <div class="row"><div><label for="acc">Ignore GPS worse than</label><small>Filters jumpy readings near tall buildings</small></div>
-    <select id="acc"><option value="20">±20 m</option><option value="40">±40 m</option><option value="75">±75 m</option><option value="150">±150 m</option></select></div>
-  <div class="row"><div>Demo walk<small>A simulated stroll from the map centre, kept separate from your real map</small></div><button class="btn" id="btnDemo">Try it</button></div>
-  <div class="grid">
-    <button class="btn" id="btnExport">Export backup</button>
-    <label class="btn" for="fileIn" tabindex="0">Import backup</label>
-    <button class="btn danger" id="btnReset">Reset map</button>
-    <button class="btn primary" id="btnClose">Done</button>
+<dialog id="sheet">
+  <div class="shead">
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="places">Places</button>
+      <button role="tab" data-t="history">History</button>
+      <button role="tab" data-t="settings">Settings</button>
+    </div>
+    <button class="x" id="btnClose" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <input type="file" id="fileIn" accept=".json,application/json" hidden>
-  <p class="tip" id="tip">Keep the screen on while you walk: browsers pause GPS when the phone is locked. While exploring, the app asks the phone to stay awake. Your map is saved on this phone; export a backup now and then.</p>
+  <div class="pane" data-t="places" id="pPlaces"></div>
+  <div class="pane" data-t="history" id="pHistory"></div>
+  <div class="pane" data-t="settings">
+    <div class="row"><div><label for="rad">Reveal radius</label><small>How far around you the fog lifts</small></div><output id="radOut">35 m</output></div>
+    <input type="range" id="rad" min="15" max="80" step="5">
+    <div class="row"><div><label for="acc">Ignore GPS worse than</label><small>Filters jumpy readings near tall buildings</small></div>
+      <select id="acc"><option value="20">±20 m</option><option value="40">±40 m</option><option value="75">±75 m</option><option value="150">±150 m</option></select></div>
+    <div class="row"><div>Demo walk<small>A simulated stroll from the map centre, kept separate from your real map</small></div><button class="btn" id="btnDemo">Try it</button></div>
+    <div class="grid">
+      <button class="btn" id="btnExport">Export backup</button>
+      <label class="btn" for="fileIn" tabindex="0">Import backup</label>
+      <button class="btn danger" id="btnReset">Reset map</button>
+      <button class="btn primary" id="btnDone">Done</button>
+    </div>
+    <input type="file" id="fileIn" accept=".json,application/json" hidden>
+    <p class="tip" id="tip">Keep the screen on while you walk: browsers pause GPS when the phone is locked. Your map is saved on this phone; export a backup now and then.</p>
+    <p class="tip">Street and district data © OpenStreetMap contributors, downloaded once per area.</p>
+  </div>
 </dialog>
 
 <dialog id="confirm">
   <h2>Reset the map?</h2>
-  <p>Every revealed street goes back under the fog. Export a backup first if you might want it back.</p>
+  <p>Every revealed street goes back under the fog and your walk history is cleared. Export a backup first if you might want it back.</p>
   <div class="grid"><button class="btn" id="noReset">Keep my map</button><button class="btn danger" id="yesReset">Reset</button></div>
 </dialog>
 
@@ -101,7 +145,9 @@ window.addEventListener('error', e => { const s = document.getElementById('statu
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
+/* ================= helpers ================= */
 const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
@@ -109,55 +155,69 @@ const LS = {
 const cfg = Object.assign({ radius: 35, maxAcc: 40, view: null }, LS.get('fog-cfg', {}));
 const saveCfg = () => LS.set('fog-cfg', cfg);
 const toRad = Math.PI / 180, M = 111320;
-const G = 8;   // m: dedup grid for stored points
-const A = 10;  // m: grid for area estimate
-
+const G = 8;        // m: dedup grid for stored points
+const A = 10;       // m: grid for the revealed-area estimate
+const CS = 0.005;   // degrees: street-data cell (about 550 x 400 m)
+const PIECE = 15;   // m: streets are split into pieces of at most this length
+const TH = 16;      // m: a piece counts as walked when you pass within this distance of its middle
+const BUCK = 20;    // m: spatial index bucket
+const sleep = ms => new Promise(r => setTimeout(r, ms));
 function dist(a, b) {
   const dLat = (b[0] - a[0]) * toRad, dLng = (b[1] - a[1]) * toRad;
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * toRad) * Math.cos(b[0] * toRad) * Math.sin(dLng / 2) ** 2;
   return 2 * 6371000 * Math.asin(Math.sqrt(x));
 }
 function status(msg, err) { const s = $('status'); s.textContent = msg; s.classList.toggle('err', !!err); }
+const fmtLen = m => m < 1000 ? Math.round(m) + ' m' : m < 1e5 ? (m / 1000).toFixed(m < 1e4 ? 2 : 1) + ' km' : Math.round(m / 1000).toLocaleString() + ' km';
+const fmtArea = a => a < 1e5 ? (Math.round(a / 100) * 100).toLocaleString() + ' m²' : (a / 1e6).toFixed(2) + ' km²';
+const fmtPct = p => p <= 0 ? '0%' : p < 1 ? (p < 0.01 ? '<0.01' : p.toFixed(2)) + '%' : p < 10 ? p.toFixed(1) + '%' : Math.round(Math.min(p, 100)) + '%';
 function localDate() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 
-/* ---------- map ---------- */
+/* ================= on-device database (street data) ================= */
+const DB = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open('fogmap', 1);
+      r.onupgradeneeded = () => { const d = r.result; d.createObjectStore('cells'); d.createObjectStore('areas'); };
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  }));
+  const op = (store, mode, fn) => open().then(d => new Promise((res, rej) => {
+    const t = d.transaction(store, mode), req = fn(t.objectStore(store));
+    t.oncomplete = () => res(req ? req.result : undefined); t.onerror = t.onabort = () => rej(t.error);
+  }));
+  return {
+    get: (s, k) => op(s, 'readonly', st => st.get(k)).catch(() => undefined),
+    put: (s, k, v) => op(s, 'readwrite', st => st.put(v, k)).catch(() => {})
+  };
+})();
+
+/* ================= map ================= */
 const map = L.map('map', { zoomControl: false, zoomAnimation: false, minZoom: 3, maxZoom: 19 });
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
 map.attributionControl.setPrefix(false);
 if (cfg.view) map.setView([cfg.view[0], cfg.view[1]], cfg.view[2]); else map.setView([30, 0], 3);
 
-/* ---------- fog layer ---------- */
+/* ================= fog layer ================= */
+const FOG = '#111827', GLOW = '20,184,166', LINE = '#0d9488';
 const pane = map.createPane('fog');
 pane.style.zIndex = 350; pane.style.pointerEvents = 'none';
-const cv = L.DomUtil.create('canvas', '', pane);
-const ctx = cv.getContext('2d');
-
-const brush = document.createElement('canvas');
-brush.width = brush.height = 128;
-{
-  const b = brush.getContext('2d'), g = b.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.68, 'rgba(0,0,0,1)');
-  g.addColorStop(0.86, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-  b.fillStyle = g; b.fillRect(0, 0, 128, 128);
+const cv = L.DomUtil.create('canvas', '', pane), ctx = cv.getContext('2d');
+function brushOf(stops) {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const b = c.getContext('2d'), g = b.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const s of stops) g.addColorStop(s[0], s[1]);
+  b.fillStyle = g; b.fillRect(0, 0, 128, 128); return c;
 }
-const tex = document.createElement('canvas');
-tex.width = tex.height = 180;
-{
-  const t = tex.getContext('2d');
-  t.fillStyle = '#0d0b09'; t.fillRect(0, 0, 180, 180);
-  for (let i = 0; i < 1800; i++) {
-    t.fillStyle = `rgba(${150 + Math.random() * 60 | 0},${115 + Math.random() * 40 | 0},70,${Math.random() * 0.07})`;
-    t.fillRect(Math.random() * 180, Math.random() * 180, 2, 2);
-  }
-}
-const fogFill = ctx.createPattern(tex, 'repeat');
+const cut = brushOf([[0, 'rgba(0,0,0,1)'], [0.68, 'rgba(0,0,0,1)'], [0.86, 'rgba(0,0,0,.5)'], [1, 'rgba(0,0,0,0)']]);
+const ring = brushOf([[0, `rgba(${GLOW},0)`], [0.7, `rgba(${GLOW},0)`], [0.86, `rgba(${GLOW},.5)`], [1, `rgba(${GLOW},0)`]]);
 
 let S = null, store = 'fog-data';
 function draw() {
-  if (!S) return;
+  if (!S || document.hidden) return;
   const s = map.getSize(), dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.round(s.x * dpr), h = Math.round(s.y * dpr);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; cv.style.width = s.x + 'px'; cv.style.height = s.y + 'px'; }
@@ -165,94 +225,364 @@ function draw() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
   ctx.clearRect(0, 0, s.x, s.y);
-  ctx.fillStyle = fogFill; ctx.fillRect(0, 0, s.x, s.y);
-  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = FOG; ctx.fillRect(0, 0, s.x, s.y);
   const c = map.getCenter();
   const mpp = 40075016.686 * Math.cos(c.lat * toRad) / 2 ** (map.getZoom() + 8);
   const r = Math.max(2.5, cfg.radius * 1.3 / mpp), d = r * 2;
+  const vis = [];
   for (const p of S.pts) {
     const q = map.latLngToContainerPoint(p);
     if (q.x < -r || q.y < -r || q.x > s.x + r || q.y > s.y + r) continue;
-    ctx.drawImage(brush, q.x - r, q.y - r, d, d);
+    vis.push(q);
+  }
+  ctx.globalCompositeOperation = 'destination-out';
+  for (const q of vis) ctx.drawImage(cut, q.x - r, q.y - r, d, d);
+  if (r > 6) {                                   // teal glow on the fog side of the edge
+    ctx.globalCompositeOperation = 'source-atop';
+    const r2 = r * 1.1;
+    for (const q of vis) ctx.drawImage(ring, q.x - r2, q.y - r2, r2 * 2, r2 * 2);
+  }
+  ctx.globalCompositeOperation = 'source-over';  // walked streets
+  const b = map.getBounds(), s0 = b.getSouth(), n0 = b.getNorth(), w0 = b.getWest(), e0 = b.getEast();
+  ctx.beginPath();
+  let any = false;
+  for (const cell of cells.values()) {
+    if (!cell.wlist.length || cell.s > n0 || cell.s + CS < s0 || cell.w > e0 || cell.w + CS < w0) continue;
+    const P = cell.P;
+    for (const j of cell.wlist) {
+      const o = j * 6, a1 = map.latLngToContainerPoint([P[o + 1], P[o + 2]]), a2 = map.latLngToContainerPoint([P[o + 3], P[o + 4]]);
+      ctx.moveTo(a1.x, a1.y); ctx.lineTo(a2.x, a2.y); any = true;
+    }
+  }
+  if (any) {
+    ctx.lineWidth = Math.max(1.5, Math.min(5, 4 / mpp)); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = LINE; ctx.stroke();
   }
 }
+let rq = 0;
+function redraw() { if (document.hidden || rq) return; rq = requestAnimationFrame(() => { rq = 0; draw(); }); }
 map.on('move zoom viewreset resize', draw);
-map.on('moveend', () => { const c = map.getCenter(); cfg.view = [c.lat, c.lng, map.getZoom()]; saveCfg(); });
+map.on('moveend', () => { const c = map.getCenter(); cfg.view = [c.lat, c.lng, map.getZoom()]; saveCfg(); ui(); });
 
-/* ---------- explored data ---------- */
+/* ================= walk history ================= */
+let hist = LS.get('fog-hist', []);
+if (!Array.isArray(hist)) hist = [];
+let cur = null, histSaved = 0;
+const saveHist = () => { histSaved = Date.now(); LS.set('fog-hist', hist.map(h => ({ s: h.s, e: h.e, d: Math.round(h.d), a: h.a, p0: h.p0, p1: h.p1 }))); };
+function histTick() { if (Date.now() - histSaved > 15000) saveHist(); }
+function histCredit(i, len) {             // a newly walked street piece belongs to the walk that recorded point i
+  for (let k = hist.length - 1; k >= 0; k--) {
+    const h = hist[k];
+    if (i >= h.p0 && (h.p1 == null || i < h.p1)) { h._st = (h._st || 0) + len; return; }
+    if (h.p1 != null && i >= h.p1) return;
+  }
+}
+function startSession() {
+  if (store !== 'fog-data') return;
+  const now = Date.now(), last = hist[hist.length - 1];
+  if (last && (last.p1 == null || now - last.e < 15 * 60000)) { last.p1 = null; cur = last; }   // continue a recent walk
+  else { cur = { s: now, e: now, d: 0, a: 0, p0: S.pts.length, p1: null, _st: 0 }; hist.push(cur); }
+  saveHist();
+}
+function endSession() {
+  if (!cur) return;
+  cur.p1 = S.pts.length;
+  if (cur.d < 10 && cur.a === 0 && cur === hist[hist.length - 1]) hist.pop();
+  cur = null; saveHist();
+}
+
+/* ================= explored points ================= */
 function key8(p) { return Math.round(p[0] * M / G) + ',' + Math.round(p[1] * M * Math.cos(p[0] * toRad) / G); }
 function mark(p) {
   const r = cfg.radius, cl = Math.cos(p[0] * toRad), y0 = p[0] * M / A, x0 = p[1] * M * cl / A;
   const n = Math.ceil(r / A), cy = Math.round(y0), cx = Math.round(x0);
+  let added = 0;
   for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
     const dy = (cy + i - y0) * A, dx = (cx + j - x0) * A;
-    if (dx * dx + dy * dy <= r * r) S.area.add((cy + i) + ',' + (cx + j));
+    if (dx * dx + dy * dy <= r * r) { const k = (cy + i) + ',' + (cx + j); if (!S.area.has(k)) { S.area.add(k); added++; } }
   }
+  return added;
 }
-function load(key) {
-  store = key;
-  const d = LS.get(key, { pts: [], dist: 0 });
-  S = { pts: [], dist: +d.dist || 0, keys: new Set(), area: new Set(), last: null };
-  for (const p of (Array.isArray(d.pts) ? d.pts : [])) reveal(p);
-  stats(); draw();
-}
-function save() { LS.set(store, { v: 1, pts: S.pts, dist: Math.round(S.dist) }); }
-function reveal(p) {
+// mode 0: loading saved points; 1: live GPS; 2: imported
+function reveal(p, mode) {
   if (!Array.isArray(p) || !isFinite(p[0]) || !isFinite(p[1])) return false;
   const k = key8(p);
   if (S.keys.has(k)) return false;
   S.keys.add(k);
   p = [+(+p[0]).toFixed(6), +(+p[1]).toFixed(6)];
-  S.pts.push(p); mark(p);
+  const i = S.pts.push(p) - 1, added = mark(p);
+  if (mode) { creditPoint(p, i); ensureCellsFor([p], mode === 1); }
+  if (mode === 1 && cur) cur.a += added;
   return true;
 }
-function stats() {
-  const a = S.area.size * A * A;
-  $('sArea').textContent = a < 1e5 ? (Math.round(a / 100) * 100).toLocaleString() + ' m²' : (a / 1e6).toFixed(2) + ' km²';
-  $('sDist').textContent = S.dist < 1000 ? Math.round(S.dist) + ' m' : (S.dist / 1000).toFixed(2) + ' km';
+function load(key) {
+  store = key;
+  const d = LS.get(key, { pts: [], dist: 0 });
+  S = { pts: [], dist: +d.dist || 0, keys: new Set(), area: new Set(), last: null };
+  for (const p of (Array.isArray(d.pts) ? d.pts : [])) reveal(p, 0);
+  rebuildWalked();
+  ensureCellsFor(S.pts, false);
+  draw(); ui();
+}
+function save() { LS.set(store, { v: 1, pts: S.pts, dist: Math.round(S.dist) }); }
+
+/* ================= streets ================= */
+const cells = new Map(), loading = new Set();
+const walkedByWay = new Map();
+let walkedTotal = 0;
+const cellKeyOf = (lat, lng) => Math.floor(lat / CS) + '_' + Math.floor(lng / CS);
+const cellSW = key => { const [y, x] = key.split('_').map(Number); return [y * CS, x * CS]; };
+function keysNear(p) {
+  const dl = (TH + 4) / M, dn = (TH + 4) / (M * Math.cos(p[0] * toRad)), out = new Set();
+  for (const a of [-dl, dl]) for (const b of [-dn, dn]) out.add(cellKeyOf(p[0] + a, p[1] + b));
+  return out;
+}
+function ensureCellsFor(pts, near) {
+  const ks = new Set();
+  for (const p of pts) for (const k of keysNear(p)) ks.add(k);
+  for (const k of ks) ensureCell(k, near);
+}
+function ensureCell(key, near) {
+  if (cells.has(key) || loading.has(key)) return;
+  loading.add(key);
+  DB.get('cells', key).then(d => {
+    if (d && d.v === 1) { loading.delete(key); addCell(key, d); }
+    else enqueue({ k: 'c:' + key, near, run: () => fetchCell(key), fail: () => loading.delete(key) });
+  });
+}
+function addCell(key, d) {
+  if (cells.has(key)) return;
+  const [s, w] = cellSW(key), n = d.P.length / 6, cos = Math.cos((s + CS / 2) * toRad);
+  const c = { key, s, w, ways: d.ways, P: d.P, n, cos, walked: new Uint8Array(n), wl: 0, wlist: [], mid: new Float64Array(n * 2), bk: new Map(), city: d.city || null, dist: d.dist || null };
+  for (let j = 0; j < n; j++) {
+    const o = j * 6, ml = (d.P[o + 1] + d.P[o + 3]) / 2, mo = (d.P[o + 2] + d.P[o + 4]) / 2;
+    c.mid[j * 2] = ml; c.mid[j * 2 + 1] = mo;
+    const bk = Math.floor(ml * M / BUCK) + ',' + Math.floor(mo * M * cos / BUCK);
+    let l = c.bk.get(bk); if (!l) c.bk.set(bk, l = []); l.push(j);
+  }
+  cells.set(key, c);
+  if (S) creditCell(c);
+  const lat = s + CS / 2, lon = w + CS / 2;
+  ensureArea(c.city, 'city', lat, lon); ensureArea(c.dist, 'district', lat, lon);
+  redraw(); ui();
+}
+function creditCell(c) {
+  const pl = (TH + 2) / M, pn = (TH + 2) / (M * c.cos);
+  const s = c.s - pl, n = c.s + CS + pl, w = c.w - pn, e = c.w + CS + pn, P = S.pts;
+  for (let i = 0; i < P.length; i++) { const p = P[i]; if (p[0] >= s && p[0] <= n && p[1] >= w && p[1] <= e) creditIn(c, p, i); }
+}
+function creditPoint(p, i) { for (const k of keysNear(p)) { const c = cells.get(k); if (c) creditIn(c, p, i); } }
+// Direction of travel at point i (unit vector north/east in metres), from its neighbours on the trail.
+function dirAt(i) {
+  const P = S.pts, p = P[i];
+  const near = q => q && Math.abs(q[0] - p[0]) < 0.0004 && Math.abs(q[1] - p[1]) < 0.0005;   // within ~40 m
+  const a = near(P[i - 1]) ? P[i - 1] : p, b = near(P[i + 1]) ? P[i + 1] : p;
+  const dy = (b[0] - a[0]) * M, dx = (b[1] - a[1]) * M * Math.cos(p[0] * toRad), L = Math.hypot(dx, dy);
+  return L < 3 ? null : [dy / L, dx / L];
+}
+function creditIn(c, p, i) {
+  const by = Math.floor(p[0] * M / BUCK), kx = M * c.cos, bx = Math.floor(p[1] * kx / BUCK);
+  let dir;   // computed lazily: only needed when a piece is near
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+    const l = c.bk.get((by + dy) + ',' + (bx + dx));
+    if (!l) continue;
+    for (const j of l) {
+      if (c.walked[j]) continue;
+      const a = (c.mid[j * 2] - p[0]) * M, b = (c.mid[j * 2 + 1] - p[1]) * kx, d2 = a * a + b * b;
+      if (d2 > TH * TH) continue;
+      if (d2 > 36) {            // further than 6 m: only count a street you move along, not one you pass the end of
+        if (dir === undefined) dir = dirAt(i);
+        if (dir) {
+          const o = j * 6, vy = (c.P[o + 3] - c.P[o + 1]) * M, vx = (c.P[o + 4] - c.P[o + 2]) * kx, vl = Math.hypot(vx, vy);
+          if (vl > 0 && Math.abs(vy * dir[0] + vx * dir[1]) / vl < 0.6) continue;
+        }
+      }
+      walkPiece(c, j, i);
+    }
+  }
+}
+function walkPiece(c, j, i) {
+  c.walked[j] = 1; c.wlist.push(j);
+  const len = c.P[j * 6 + 5], id = c.ways[c.P[j * 6]];
+  c.wl += len; walkedTotal += len;
+  walkedByWay.set(id, (walkedByWay.get(id) || 0) + len);
+  if (store === 'fog-data') histCredit(i, len);
+}
+function rebuildWalked() {
+  walkedTotal = 0; walkedByWay.clear();
+  for (const h of hist) h._st = 0;
+  for (const c of cells.values()) { c.walked.fill(0); c.wl = 0; c.wlist = []; }
+  for (const c of cells.values()) creditCell(c);
 }
 
-/* ---------- position ---------- */
-let me = null, accC = null, follow = true;
+/* ================= OpenStreetMap downloads (Overpass API) ================= */
+const F = '[highway~"^(primary|secondary|tertiary|unclassified|residential|living_street|pedestrian|footway|path|steps)$"][area!=yes][access!~"^(private|no)$"][foot!=no][footway!~"^(sidewalk|crossing)$"]';
+const SV = '[highway=service][access!~"^(private|no)$"]';
+const waysIn = f => `(way${F}${f};way${SV}[!service]${f};way${SV}[service=alley]${f};)`;
+function endpoints(lat, lon) {
+  const vk = 'https://maps.vk.com/osm/tools/overpass/api/interpreter', dr = 'https://ovp.dresel.systems/api/interpreter', pc = 'https://overpass.private.coffee/api/interpreter';
+  return (lat > 34 && lat < 72 && lon > -25 && lon < 45) ? [dr, vk, pc] : [vk, pc];
+}
+async function overpass(q, lat, lon) {
+  let err = null;
+  for (let round = 0; round < 2; round++) for (const u of endpoints(lat, lon)) {
+    try {
+      const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      const t = await r.text();
+      let j = null; try { j = JSON.parse(t); } catch (e) {}
+      if (r.ok && j && Array.isArray(j.elements) && !(j.remark && /error/i.test(j.remark))) return j;
+      err = new Error('server ' + r.status);
+    } catch (e) { err = e; }
+    await sleep(1500);
+  }
+  throw err || new Error('no server');
+}
+const queue = [], queued = new Set();
+let busy = false, netErr = false;
+function enqueue(job) {
+  if (queued.has(job.k)) return;
+  queued.add(job.k);
+  if (job.near) queue.unshift(job); else queue.push(job);
+  pump(); ui();
+}
+async function pump() {
+  if (busy || !queue.length) return;
+  busy = true;
+  const job = queue.shift();
+  try { await job.run(); netErr = false; queued.delete(job.k); }
+  catch (e) {
+    job.tries = (job.tries || 0) + 1;
+    if (job.tries < 3) setTimeout(() => { queued.delete(job.k); enqueue(job); }, 20000 * job.tries);
+    else { queued.delete(job.k); netErr = true; if (job.fail) job.fail(); }
+  }
+  busy = false; ui(); pump();
+}
+function pickAreas(els) {
+  const ar = els.filter(e => e.type === 'area' && e.tags && e.tags.name && e.id >= 3600000000);
+  const lvl = e => e.tags.boundary === 'administrative' ? +e.tags.admin_level || 0 : 0;
+  const city = ar.find(e => lvl(e) === 8) || ar.find(e => lvl(e) === 7) || null;
+  const rank = e => {
+    const pl = e.tags.place, l = lvl(e);
+    return pl === 'neighbourhood' ? 6 : pl === 'quarter' ? 5 : l === 11 ? 4 : l === 10 ? 3 : pl === 'suburb' ? 2 : l === 9 ? 1 : 0;
+  };
+  let best = null, br = 0;
+  for (const e of ar) { const r = rank(e); if (r > br) { br = r; best = e; } }
+  const o = e => e ? { id: e.id, name: e.tags.name } : null;
+  return { city: o(city), dist: o(best) };
+}
+async function fetchCell(key) {
+  const [s, w] = cellSW(key), cl = s + CS / 2, co = w + CS / 2;
+  const bb = `(${s.toFixed(4)},${w.toFixed(4)},${(s + CS).toFixed(4)},${(w + CS).toFixed(4)})`;
+  const q = `[out:json][timeout:60];${waysIn(bb)};out geom qt;is_in(${cl.toFixed(5)},${co.toFixed(5)})->.i;(area.i[boundary=administrative][admin_level~"^(7|8|9|10|11)$"][name];area.i[place~"^(suburb|quarter|neighbourhood)$"][name];);out tags;`;
+  const j = await overpass(q, cl, co);
+  const d = buildCell(key, j);
+  await DB.put('cells', key, d);
+  loading.delete(key);
+  addCell(key, d);
+}
+function buildCell(key, j) {
+  const [s, w] = cellSW(key), n = s + CS, e = w + CS, ways = [], P = [];
+  const r6 = v => Math.round(v * 1e6) / 1e6;
+  for (const el of j.elements) {
+    if (el.type !== 'way' || !Array.isArray(el.geometry)) continue;
+    const wi = ways.length, g = el.geometry;
+    let used = false;
+    for (let k = 1; k < g.length; k++) {
+      const a = g[k - 1], b = g[k];
+      if (!a || !b) continue;
+      const L = dist([a.lat, a.lon], [b.lat, b.lon]);
+      if (L < 0.5) continue;
+      const parts = Math.ceil(L / PIECE);
+      for (let t = 0; t < parts; t++) {
+        const fa = t / parts, fb = (t + 1) / parts;
+        const la = a.lat + (b.lat - a.lat) * fa, oa = a.lon + (b.lon - a.lon) * fa;
+        const lb = a.lat + (b.lat - a.lat) * fb, ob = a.lon + (b.lon - a.lon) * fb;
+        const ml = (la + lb) / 2, mo = (oa + ob) / 2;
+        if (ml < s || ml >= n || mo < w || mo >= e) continue;   // each piece belongs to exactly one cell
+        P.push(wi, r6(la), r6(oa), r6(lb), r6(ob), Math.round(L / parts * 10) / 10);
+        used = true;
+      }
+    }
+    if (used) ways.push(el.id);
+  }
+  const { city, dist: dst } = pickAreas(j.elements);
+  return { v: 1, ways, P, city, dist: dst };
+}
+const areas = new Map(), areaLoading = new Set();
+function ensureArea(a, kind, lat, lon) {
+  if (!a || areas.has(a.id) || areaLoading.has(a.id)) return;
+  areaLoading.add(a.id);
+  DB.get('areas', String(a.id)).then(d => {
+    if (d && d.v === 1) { areaLoading.delete(a.id); setArea(d); }
+    else enqueue({ k: 'a:' + a.id, run: () => fetchArea(a, kind, lat, lon), fail: () => areaLoading.delete(a.id) });
+  });
+}
+async function fetchArea(a, kind, lat, lon) {
+  const city = kind === 'city';
+  const q = `[out:json][timeout:${city ? 180 : 90}];area(${a.id})->.a;${waysIn('(area.a)')}->.w;${city ? '' : '.w out ids;'}make stat len=w.sum(length());out;`;
+  const j = await overpass(q, lat, lon);
+  const st = j.elements.find(e => e.type === 'stat');
+  if (!st || !st.tags) throw new Error('no total');
+  const d = { v: 1, id: a.id, name: a.name, kind, total: +st.tags.len || 0, ways: city ? null : j.elements.filter(e => e.type === 'way').map(e => e.id) };
+  await DB.put('areas', String(a.id), d);
+  areaLoading.delete(a.id);
+  setArea(d);
+}
+function setArea(d) { areas.set(d.id, { id: d.id, name: d.name, kind: d.kind, total: d.total, ways: d.ways ? new Set(d.ways) : null }); ui(); }
+function areaWalked(a) {
+  let w = 0;
+  if (a.ways) { for (const [id, len] of walkedByWay) if (a.ways.has(id)) w += len; }
+  else for (const c of cells.values()) if (c.city && c.city.id === a.id) w += c.wl;
+  return w;
+}
+window.addEventListener('online', () => { netErr = false; if (S) ensureCellsFor(S.pts, false); });
+
+/* ================= position ================= */
+let me = null, accC = null, follow = true, lastFix = null;
 function you(p, acc) {
+  if (document.hidden) return;                  // nothing to show while the screen is off
   if (!me) {
-    me = L.marker(p, { icon: L.divIcon({ className: 'me', html: '<i></i>', iconSize: [22, 22] }), interactive: false }).addTo(map);
-    accC = L.circle(p, { radius: acc, color: '#e0b04a', weight: 1, opacity: 0.6, fillOpacity: 0.07, interactive: false }).addTo(map);
+    me = L.marker(p, { icon: L.divIcon({ className: 'me', html: '<i></i>', iconSize: [20, 20] }), interactive: false }).addTo(map);
+    accC = L.circle(p, { radius: acc, color: '#14b8a6', weight: 1, opacity: 0.6, fillOpacity: 0.08, interactive: false }).addTo(map);
     map.setView(p, Math.max(map.getZoom(), 17));
   } else {
     me.setLatLng(p); accC.setLatLng(p).setRadius(acc);
     if (follow) map.panTo(p, { animate: true, duration: 0.25 });
   }
 }
-function clearYou() { if (me) { me.remove(); accC.remove(); me = null; accC = null; } }
+function clearYou() { if (me) { me.remove(); accC.remove(); me = null; accC = null; } lastFix = null; }
 map.on('dragstart', () => { follow = false; $('btnCenter').classList.add('off'); });
 
 function onFix(lat, lng, acc) {
   const p = [lat, lng];
+  lastFix = { p, acc };
   you(p, acc);
   if (acc > cfg.maxAcc) { status(`Weak GPS (±${Math.round(acc)} m), waiting for a better fix`, true); return; }
   if (!demo) status(`Exploring · GPS ±${Math.round(acc)} m`);
+  ensureCell(cellKeyOf(lat, lng), true);
   let changed = false;
   if (S.last) {
     const d = dist(S.last, p);
     if (d >= Math.max(3, acc * 0.5)) {
       if (d < 200) {           // fill short gaps between fixes so the trail is continuous
         S.dist += d;
+        if (cur) cur.d += d;
         const steps = Math.floor(d / G);
         for (let i = 1; i < steps; i++) {
           const t = i / steps;
-          changed = reveal([S.last[0] + (p[0] - S.last[0]) * t, S.last[1] + (p[1] - S.last[1]) * t]) || changed;
+          changed = reveal([S.last[0] + (p[0] - S.last[0]) * t, S.last[1] + (p[1] - S.last[1]) * t], 1) || changed;
         }
       }
       S.last = p;
     }
   } else S.last = p;
-  changed = reveal(p) || changed;
-  if (changed) { save(); draw(); }
-  stats();
+  changed = reveal(p, 1) || changed;
+  if (cur) cur.e = Date.now();
+  if (changed) { save(); redraw(); }
+  ui(); if (cur) histTick();
 }
 
-/* ---------- tracking ---------- */
+/* ================= tracking ================= */
 // In the Android app (Capacitor) GPS comes from a native background service; on the web, from the browser.
 const CAP = window.Capacitor;
 const NATIVE = !!(CAP && CAP.isNativePlatform && CAP.isNativePlatform());
@@ -268,21 +598,36 @@ const BG = !NATIVE ? null : (typeof CAP.registerPlugin === 'function') ? CAP.reg
 let watch = null, wake = null, demo = null, nativeId = null;
 async function lock() { if (NATIVE) return; try { if ('wakeLock' in navigator) wake = await navigator.wakeLock.request('screen'); } catch (e) {} }
 function unlock() { if (wake) { wake.release().catch(() => {}); wake = null; } }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && (watch !== null || demo)) lock(); });
-
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    if (watch !== null || demo) lock();
+    if (lastFix) you(lastFix.p, lastFix.acc);
+    draw(); ui();
+  } else if (cur) saveHist();
+});
+async function askNotifications() {          // Android 13+: the tracking notification needs permission
+  if (!NATIVE || LS.get('fog-notif', 0)) return;
+  try {
+    if (!(CAP.isPluginAvailable && CAP.isPluginAvailable('LocalNotifications'))) return;
+    LS.set('fog-notif', 1);
+    const st = await CAP.nativePromise('LocalNotifications', 'checkPermissions', {});
+    if (!st || st.display !== 'granted') await CAP.nativePromise('LocalNotifications', 'requestPermissions', {});
+  } catch (e) {}
+}
 function setGo(on, isDemo) {
   const b = $('btnGo');
   b.classList.toggle('on', on);
   b.textContent = on ? (isDemo ? 'Stop demo' : 'Pause') : 'Start exploring';
 }
-function startNative() {
+async function startNative() {
   status('Looking for GPS…');
-  follow = true; $('btnCenter').classList.remove('off');
   watch = 'native'; setGo(true);
+  await askNotifications();
+  if (watch !== 'native') return;
   BG.addWatcher({
     backgroundTitle: 'Fog Map is exploring',
     backgroundMessage: 'Revealing the map as you walk. Tap to open.',
-    requestPermissions: true, stale: false, distanceFilter: 3
+    requestPermissions: true, stale: false, distanceFilter: 6
   }, (loc, err) => {
     if (err) {
       if (err.code === 'NOT_AUTHORIZED') {
@@ -298,11 +643,12 @@ function startNative() {
   }).catch(e => { status('Could not start GPS: ' + (e && e.message || e), true); stop(); });
 }
 function start() {
-  if (BG) { startNative(); return; }
-  if (!window.isSecureContext) { status('Location needs a secure (https) page. See the setup notes.', true); return; }
+  follow = true; $('btnCenter').classList.remove('off');
+  if (BG) { startSession(); startNative(); return; }
+  if (!window.isSecureContext) { status('Location needs a secure (https) page.', true); return; }
   if (!('geolocation' in navigator)) { status('This browser has no location access.', true); return; }
   status('Looking for GPS…');
-  follow = true; $('btnCenter').classList.remove('off');
+  startSession();
   watch = navigator.geolocation.watchPosition(
     pos => onFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy),
     err => {
@@ -316,8 +662,8 @@ function start() {
 function stop() {
   if (watch === 'native') { if (nativeId !== null) BG.removeWatcher({ id: nativeId }).catch(() => {}); nativeId = null; }
   else if (watch !== null) navigator.geolocation.clearWatch(watch);
-  watch = null; unlock(); setGo(false);
-  status('Paused. Your map is saved.');
+  watch = null; unlock(); setGo(false); endSession();
+  status('Paused. Your map is saved.'); ui();
 }
 function startDemo() {
   if (watch !== null) stop();
@@ -343,7 +689,6 @@ function stopDemo() {
   clearYou(); load('fog-data'); setGo(false);
   status('Demo finished. Back to your real map.');
 }
-
 $('btnGo').addEventListener('click', () => { if (demo) stopDemo(); else if (watch !== null) stop(); else start(); });
 $('btnCenter').addEventListener('click', () => {
   follow = true; $('btnCenter').classList.remove('off');
@@ -351,26 +696,101 @@ $('btnCenter').addEventListener('click', () => {
   else if (watch === null && !demo) start();
 });
 
-/* ---------- settings ---------- */
-const menu = $('menu'), confirmD = $('confirm');
-$('btnMenu').addEventListener('click', () => {
+/* ================= status card and sheet ================= */
+let uiT = 0;
+function ui() { if (uiT || !S) return; uiT = setTimeout(() => { uiT = 0; renderHud(); if (sheet.open && tab !== 'settings') renderTab(); }, 300); }
+function hereCell() { const ll = me ? me.getLatLng() : map.getCenter(); return cells.get(cellKeyOf(ll.lat, ll.lng)); }
+function renderHud() {
+  if (document.hidden) return;
+  $('hArea').textContent = fmtArea(S.area.size * A * A);
+  $('hDist').textContent = fmtLen(S.dist) + ' walked';
+  const c = hereCell();
+  let name = 'Fog Map', sub;
+  const ar = c && ((c.dist && areas.get(c.dist.id)) || (c.city && areas.get(c.city.id)));
+  if (ar) { name = ar.name; sub = `<b>${fmtPct(ar.total ? areaWalked(ar) / ar.total * 100 : 0)}</b> of streets explored`; }
+  else if (c && (c.dist || c.city)) { name = (c.dist || c.city).name; sub = 'Counting streets…'; }
+  else if (queue.length || busy) sub = 'Downloading streets…';
+  else if (netErr) sub = 'No street data yet. Offline?';
+  else sub = walkedTotal ? `<b>${fmtLen(walkedTotal)}</b> of streets explored` : 'Walk to clear the fog';
+  $('hPlace').textContent = name; $('hSub').innerHTML = sub;
+}
+const sheet = $('sheet');
+let tab = 'places';
+function openSheet(t) { if (t) tab = t; renderTab(); if (!sheet.open) sheet.showModal(); }
+function renderTab() {
+  for (const b of sheet.querySelectorAll('.tabs button')) b.setAttribute('aria-selected', String(b.dataset.t === tab));
+  for (const p of sheet.querySelectorAll('.pane')) p.hidden = p.dataset.t !== tab;
+  if (tab === 'places') renderPlaces(); else if (tab === 'history') renderHistory(); else renderSettings();
+}
+function card(name, w, total, cls) {
+  const p = total ? w / total * 100 : 0;
+  return `<div class="card ${cls || ''}"><div class="r1"><span class="nm">${esc(name)}</span><span class="pc">${total ? fmtPct(p) : '…'}</span></div>
+    <div class="prog"><i style="width:${Math.min(100, p).toFixed(2)}%"></i></div>
+    <div class="meta">${total ? `${fmtLen(w)} of ${fmtLen(total)} of streets` : 'Counting streets…'}</div></div>`;
+}
+function renderPlaces() {
+  const here = hereCell(), groups = new Map();
+  for (const c of cells.values()) {
+    if (!c.wl && c !== here) continue;
+    const ck = c.city ? c.city.id : 0;
+    let g = groups.get(ck); if (!g) groups.set(ck, g = { city: c.city, d: new Map() });
+    if (c.dist && (!c.city || c.dist.id !== c.city.id)) g.d.set(c.dist.id, c.dist);
+  }
+  let h = '';
+  const left = queue.length + (busy ? 1 : 0);
+  if (left) h += `<p class="note">Downloading street data… ${left} left</p>`;
+  else if (netErr) h += `<p class="note err">Some street data could not be downloaded. It will retry when you're online.</p>`;
+  if (!groups.size) h += `<p class="empty">Start exploring: the places you walk through appear here, with how much of their streets you've covered.</p>`;
+  const list = [...groups.values()].map(g => { const a = g.city && areas.get(g.city.id); return { g, a, w: a ? areaWalked(a) : 0 }; }).sort((x, y) => y.w - x.w);
+  for (const { g, a, w } of list) {
+    if (g.city) h += card(g.city.name, w, a ? a.total : 0, 'city');
+    const ds = [...g.d.values()].map(d => { const da = areas.get(d.id), dw = da ? areaWalked(da) : 0; return { d, da, dw, p: da && da.total ? dw / da.total : 0 }; }).sort((x, y) => y.p - x.p);
+    if (ds.length) h += '<div class="dlist">' + ds.map(x => card(x.d.name, x.dw, x.da ? x.da.total : 0)).join('') + '</div>';
+  }
+  if (walkedTotal) h += `<p class="note">All streets explored: <b>${fmtLen(walkedTotal)}</b></p>`;
+  $('pPlaces').innerHTML = h;
+}
+function renderHistory() {
+  const now = new Date();
+  const week = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7).getTime();
+  const sum = f => hist.filter(f).reduce((o, h) => (o.n++, o.d += h.d, o.st += h._st || 0, o), { n: 0, d: 0, st: 0 });
+  const W = sum(h => h.s >= week), T = sum(() => true);
+  const tot = (label, o) => `<div><span>${label}</span><b>${fmtLen(o.d)}</b><small>${o.n} walk${o.n === 1 ? '' : 's'} · ${fmtLen(o.st)} new streets</small></div>`;
+  let x = `<div class="tot">${tot('This week', W)}${tot('All time', T)}</div>`;
+  if (!hist.length) x += '<p class="empty">Your walks will be listed here once you start exploring.</p>';
+  const tm = v => v.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  x += hist.slice().reverse().map(h => {
+    const s = new Date(h.s), e = new Date(h.e);
+    const day = s.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    return `<div class="walk"><div class="r1"><span class="nm">${esc(day)}</span><span class="tm">${tm(s)}–${h === cur ? 'now' : tm(e)}</span></div>
+      <div class="meta">${fmtLen(h.d)} walked · ${fmtArea(h.a * A * A)} revealed · ${fmtLen(h._st || 0)} new streets</div></div>`;
+  }).join('');
+  $('pHistory').innerHTML = x;
+}
+function renderSettings() {
   $('rad').value = cfg.radius; $('radOut').textContent = cfg.radius + ' m';
   $('acc').value = String(cfg.maxAcc);
   $('btnDemo').textContent = demo ? 'Stop' : 'Try it';
-  menu.showModal();
-});
-$('btnClose').addEventListener('click', () => menu.close());
-menu.addEventListener('click', e => { if (e.target === menu) menu.close(); });
+}
+for (const b of sheet.querySelectorAll('.tabs button')) b.addEventListener('click', () => { tab = b.dataset.t; renderTab(); });
+$('btnMenu').addEventListener('click', () => openSheet());
+$('top').addEventListener('click', () => openSheet('places'));
+$('btnClose').addEventListener('click', () => sheet.close());
+$('btnDone').addEventListener('click', () => sheet.close());
+sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
+
+/* ================= settings actions ================= */
+const confirmD = $('confirm');
 $('rad').addEventListener('input', e => {
   cfg.radius = +e.target.value; $('radOut').textContent = cfg.radius + ' m'; saveCfg();
-  S.area = new Set(); S.pts.forEach(mark); stats(); draw();
+  S.area = new Set(); S.pts.forEach(mark); draw(); ui();
 });
 $('acc').addEventListener('change', e => { cfg.maxAcc = +e.target.value; saveCfg(); });
-$('btnDemo').addEventListener('click', () => { menu.close(); if (demo) stopDemo(); else startDemo(); });
+$('btnDemo').addEventListener('click', () => { sheet.close(); if (demo) stopDemo(); else startDemo(); });
 $('btnExport').addEventListener('click', async () => {
   const json = JSON.stringify({ app: 'fog-map', v: 1, pts: S.pts, dist: Math.round(S.dist) });
   if (NATIVE) {   // the app's web view cannot save downloads: copy instead
-    try { await navigator.clipboard.writeText(json); menu.close(); status('Backup copied. Paste it into a note or an email to yourself.'); }
+    try { await navigator.clipboard.writeText(json); sheet.close(); status('Backup copied. Paste it into a note or an email to yourself.'); }
     catch (e) { status('Could not copy the backup on this phone.', true); }
     return;
   }
@@ -388,24 +808,27 @@ $('fileIn').addEventListener('change', async e => {
     if (!d || !Array.isArray(d.pts)) throw new Error('bad');
     if (demo) stopDemo();
     let n = 0;
-    for (const p of d.pts) if (reveal(p)) n++;
+    for (const p of d.pts) if (reveal(p, 2)) n++;
     S.dist = Math.max(S.dist, +d.dist || 0);
-    save(); stats(); draw(); menu.close();
+    save(); draw(); ui(); sheet.close();
     status(`Imported ${n.toLocaleString()} new places.`);
   } catch (err) { status('That file is not a Fog Map backup.', true); }
 });
-$('btnReset').addEventListener('click', () => { menu.close(); confirmD.showModal(); });
+$('btnReset').addEventListener('click', () => { sheet.close(); confirmD.showModal(); });
 $('noReset').addEventListener('click', () => confirmD.close());
 $('yesReset').addEventListener('click', () => {
   confirmD.close();
   S.pts = []; S.keys.clear(); S.area.clear(); S.dist = 0; S.last = null;
-  save(); stats(); draw();
+  if (store === 'fog-data') { hist = []; cur = null; saveHist(); if (watch !== null) startSession(); }
+  rebuildWalked(); save(); draw(); ui();
   status('The fog has returned. Everything is unexplored again.');
 });
 
-/* ---------- boot ---------- */
+/* ================= boot ================= */
 if (NATIVE) $('tip').textContent = 'Tracking keeps running with the screen off or the app in the background; a notification shows while it does. Pause when you are done to save battery. Your map is saved in the app; export a backup now and then.';
 load('fog-data');
+{ const last = hist[hist.length - 1]; if (last && last.p1 == null) { last.p1 = S.pts.length; saveHist(); } }   // app was closed mid-walk
+renderHud();
 status(S.pts.length ? 'Welcome back. Tap Start exploring to continue.' : 'The world is unexplored. Tap Start exploring.');
 }
 </script>
