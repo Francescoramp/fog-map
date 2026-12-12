@@ -32,6 +32,16 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # Keep Android build libraries between runs, so builds download far less
+      # (avoids "429 Too Many Requests" from the public library servers).
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('package.json') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       - name: Check signing secrets
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
@@ -61,7 +71,9 @@ jobs:
 
       - name: Build APK
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: |
+          # retry once after a pause if a library download hiccups
+          ./gradlew assembleRelease --no-daemon || { echo "Build failed, retrying in 60 s"; sleep 60; ./gradlew assembleRelease --no-daemon --stacktrace; }
 
       - name: Sign APK
         env:
