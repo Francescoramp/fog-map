@@ -158,7 +158,8 @@ const toRad = Math.PI / 180, M = 111320;
 const G = 8;        // m: dedup grid for stored points
 const A = 10;       // m: grid for the revealed-area estimate
 const CS = 0.005;   // degrees: street-data cell (about 550 x 400 m)
-const PIECE = 15;   // m: streets are split into pieces of at most this length
+const PIECE = 8;    // m: streets are split into pieces of at most this length (also caps side-street stubs)
+const CELLV = 3;    // version of saved street data; older data is used, then refreshed in the background
 const TH = 16;      // m: a piece counts as walked when you pass within this distance of its middle
 const BUCK = 20;    // m: spatial index bucket
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -346,14 +347,20 @@ function ensureCell(key, near) {
   if (cells.has(key) || loading.has(key)) return;
   loading.add(key);
   DB.get('cells', key).then(d => {
-    if (d && d.v === 1) { loading.delete(key); addCell(key, d); }
+    if (d && d.v >= 1 && d.v <= CELLV) {
+      loading.delete(key); addCell(key, d);
+      // data saved by an older version (no divided-road pairing, longer pieces): use it now, refresh quietly later
+      if (d.v < CELLV) enqueue({ k: 'r:' + key, pri: 3, run: () => fetchCell(key, true) });
+    }
     else enqueue({ k: 'c:' + key, pri: near ? 0 : 2, run: () => fetchCell(key), fail: () => loading.delete(key) });
   });
 }
-function addCell(key, d) {
-  if (cells.has(key)) return;
+let rbT = 0;
+function scheduleRebuild() { clearTimeout(rbT); rbT = setTimeout(() => { rebuildWalked(); redraw(); ui(); }, 1500); }
+function addCell(key, d, replace) {
+  if (cells.has(key) && !replace) return;
   const [s, w] = cellSW(key), n = d.P.length / 6, cos = Math.cos((s + CS / 2) * toRad);
-  const c = { key, s, w, ways: d.ways, P: d.P, n, cos, walked: new Uint8Array(n), wl: 0, wlist: [], mid: new Float64Array(n * 2), bk: new Map(), city: d.city || null, dist: d.dist || null };
+  const c = { key, s, w, ways: d.ways, P: d.P, pp: d.pp || null, n, cos, walked: new Uint8Array(n), wl: 0, wlist: [], mid: new Float64Array(n * 2), bk: new Map(), city: d.city || null, dist: d.dist || null };
   for (let j = 0; j < n; j++) {
     const o = j * 6, ml = (d.P[o + 1] + d.P[o + 3]) / 2, mo = (d.P[o + 2] + d.P[o + 4]) / 2;
     c.mid[j * 2] = ml; c.mid[j * 2 + 1] = mo;
@@ -361,7 +368,7 @@ function addCell(key, d) {
     let l = c.bk.get(bk); if (!l) c.bk.set(bk, l = []); l.push(j);
   }
   cells.set(key, c);
-  if (S) creditCell(c);
+  if (replace) scheduleRebuild(); else if (S) creditCell(c);
   const lat = s + CS / 2, lon = w + CS / 2;
   ensureArea(c.city, 'city', lat, lon); ensureArea(c.dist, 'district', lat, lon);
   redraw(); ui();
@@ -407,6 +414,8 @@ function walkPiece(c, j, i) {
   c.wl += len; walkedTotal += len;
   walkedByWay.set(id, (walkedByWay.get(id) || 0) + len);
   if (store === 'fog-data') histCredit(i, len);
+  const q = c.pp ? c.pp[j] : -1;            // other direction of a divided road
+  if (q >= 0 && !c.walked[q]) walkPiece(c, q, i);
 }
 function rebuildWalked() {
   walkedTotal = 0; walkedByWay.clear();
@@ -478,7 +487,7 @@ function pickAreas(els) {
   const o = e => e ? { id: e.id, name: e.tags.name } : null;
   return { city: o(city), dist: o(best) };
 }
-async function fetchCell(key) {
+async function fetchCell(key, refresh) {
   const [s, w] = cellSW(key), cl = s + CS / 2, co = w + CS / 2;
   const bb = `(${s.toFixed(4)},${w.toFixed(4)},${(s + CS).toFixed(4)},${(w + CS).toFixed(4)})`;
   const q = `[out:json][timeout:60];${waysIn(bb)};out geom qt;is_in(${cl.toFixed(5)},${co.toFixed(5)})->.i;(area.i[boundary=administrative][admin_level~"^(7|8|9|10|11)$"][name];area.i[place~"^(suburb|quarter|neighbourhood)$"][name];);out tags;`;
@@ -486,14 +495,14 @@ async function fetchCell(key) {
   const d = buildCell(key, j);
   await DB.put('cells', key, d);
   loading.delete(key);
-  addCell(key, d);
+  addCell(key, d, !!refresh && cells.has(key));
 }
 function buildCell(key, j) {
-  const [s, w] = cellSW(key), n = s + CS, e = w + CS, ways = [], P = [];
+  const [s, w] = cellSW(key), n = s + CS, e = w + CS, ways = [], P = [], dual = [];
   const r6 = v => Math.round(v * 1e6) / 1e6;
   for (const el of j.elements) {
     if (el.type !== 'way' || !Array.isArray(el.geometry)) continue;
-    const wi = ways.length, g = el.geometry;
+    const wi = ways.length, g = el.geometry, tg = el.tags || {};
     let used = false;
     for (let k = 1; k < g.length; k++) {
       const a = g[k - 1], b = g[k];
@@ -511,10 +520,43 @@ function buildCell(key, j) {
         used = true;
       }
     }
-    if (used) ways.push(el.id);
+    if (used) {
+      ways.push(el.id);
+      // one direction of a divided road: remember its name to pair it with the other direction
+      dual.push(tg.oneway === 'yes' && tg.name && /^(primary|secondary|tertiary|unclassified|residential)$/.test(tg.highway) ? tg.name : null);
+    }
   }
   const { city, dist: dst } = pickAreas(j.elements);
-  return { v: 1, ways, P, city, dist: dst };
+  return { v: CELLV, ways, P, pp: pairDirections(P, dual, Math.cos((s + CS / 2) * toRad)), city, dist: dst };
+}
+// For each piece of a divided road, find the matching piece of the opposite direction
+// (same name, within 60 m, pointing the other way): walking one side then completes both.
+function pairDirections(P, dual, cos) {
+  const n = P.length / 6, pp = new Array(n).fill(-1), B = 60, bk = new Map(), cand = [];
+  for (let j = 0; j < n; j++) if (dual[P[j * 6]]) cand.push(j);
+  if (!cand.length) return pp;
+  const mid = j => [(P[j * 6 + 1] + P[j * 6 + 3]) / 2, (P[j * 6 + 2] + P[j * 6 + 4]) / 2];
+  const cellOf = m => [Math.floor(m[0] * M / B), Math.floor(m[1] * M * cos / B)];
+  const vec = j => { const vy = (P[j * 6 + 3] - P[j * 6 + 1]) * M, vx = (P[j * 6 + 4] - P[j * 6 + 2]) * M * cos, l = Math.hypot(vx, vy) || 1; return [vy / l, vx / l]; };
+  for (const j of cand) { const k = cellOf(mid(j)).join(','); let l = bk.get(k); if (!l) bk.set(k, l = []); l.push(j); }
+  for (const j of cand) {
+    const m = mid(j), [ky, kx] = cellOf(m), nm = dual[P[j * 6]], v = vec(j);
+    let best = -1, bd = B * B;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const l = bk.get((ky + dy) + ',' + (kx + dx));
+      if (!l) continue;
+      for (const q of l) {
+        if (P[q * 6] === P[j * 6] || dual[P[q * 6]] !== nm) continue;
+        const mq = mid(q), a = (mq[0] - m[0]) * M, b = (mq[1] - m[1]) * M * cos, d2 = a * a + b * b;
+        if (d2 >= bd) continue;
+        const u = vec(q);
+        if (v[0] * u[0] + v[1] * u[1] > -0.8) continue;   // must run in the opposite direction
+        best = q; bd = d2;
+      }
+    }
+    pp[j] = best;
+  }
+  return pp;
 }
 const areas = new Map(), areaLoading = new Set();
 function ensureArea(a, kind, lat, lon) {
