@@ -347,7 +347,7 @@ function ensureCell(key, near) {
   loading.add(key);
   DB.get('cells', key).then(d => {
     if (d && d.v === 1) { loading.delete(key); addCell(key, d); }
-    else enqueue({ k: 'c:' + key, near, run: () => fetchCell(key), fail: () => loading.delete(key) });
+    else enqueue({ k: 'c:' + key, pri: near ? 0 : 2, run: () => fetchCell(key), fail: () => loading.delete(key) });
   });
 }
 function addCell(key, d) {
@@ -423,40 +423,45 @@ function endpoints(lat, lon) {
   const vk = 'https://maps.vk.com/osm/tools/overpass/api/interpreter', dr = 'https://ovp.dresel.systems/api/interpreter', pc = 'https://overpass.private.coffee/api/interpreter';
   return (lat > 34 && lat < 72 && lon > -25 && lon < 45) ? [dr, vk, pc] : [vk, pc];
 }
-async function overpass(q, lat, lon) {
+async function overpass(q, lat, lon, ms) {
   let err = null;
   for (let round = 0; round < 2; round++) for (const u of endpoints(lat, lon)) {
+    const ctl = new AbortController(), tm = setTimeout(() => ctl.abort(), ms);   // never let a hung request block the queue
     try {
-      const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
       const t = await r.text();
       let j = null; try { j = JSON.parse(t); } catch (e) {}
       if (r.ok && j && Array.isArray(j.elements) && !(j.remark && /error/i.test(j.remark))) return j;
-      err = new Error('server ' + r.status);
-    } catch (e) { err = e; }
+      err = new Error(new URL(u).host + ' answered ' + r.status + (j && j.remark ? ' (' + j.remark.slice(0, 60) + ')' : ''));
+    } catch (e) { err = new Error(new URL(u).host + ': ' + (e.name === 'AbortError' ? 'no answer in ' + Math.round(ms / 1000) + ' s' : e.message || e)); }
+    finally { clearTimeout(tm); }
     await sleep(1500);
   }
   throw err || new Error('no server');
 }
+// Download queue: where you are first (0), then district/city totals (1), then the rest (2). Two at a time.
 const queue = [], queued = new Set();
-let busy = false, netErr = false;
+let active = 0, netErr = false, lastErr = '';
 function enqueue(job) {
   if (queued.has(job.k)) return;
   queued.add(job.k);
-  if (job.near) queue.unshift(job); else queue.push(job);
+  if (job.pri === undefined) job.pri = 2;
+  const i = queue.findIndex(q => q.pri > job.pri);
+  if (i < 0) queue.push(job); else queue.splice(i, 0, job);
   pump(); ui();
 }
-async function pump() {
-  if (busy || !queue.length) return;
-  busy = true;
-  const job = queue.shift();
-  try { await job.run(); netErr = false; queued.delete(job.k); }
+function pump() { while (active < 2 && queue.length) { active++; runJob(queue.shift()); } }
+async function runJob(job) {
+  try { await job.run(); netErr = false; lastErr = ''; queued.delete(job.k); }
   catch (e) {
+    lastErr = (e && e.message) || String(e);
     job.tries = (job.tries || 0) + 1;
     if (job.tries < 3) setTimeout(() => { queued.delete(job.k); enqueue(job); }, 20000 * job.tries);
     else { queued.delete(job.k); netErr = true; if (job.fail) job.fail(); }
   }
-  busy = false; ui(); pump();
+  active--; ui(); pump();
 }
+const pending = () => queue.length + active;
 function pickAreas(els) {
   const ar = els.filter(e => e.type === 'area' && e.tags && e.tags.name && e.id >= 3600000000);
   const lvl = e => e.tags.boundary === 'administrative' ? +e.tags.admin_level || 0 : 0;
@@ -474,7 +479,7 @@ async function fetchCell(key) {
   const [s, w] = cellSW(key), cl = s + CS / 2, co = w + CS / 2;
   const bb = `(${s.toFixed(4)},${w.toFixed(4)},${(s + CS).toFixed(4)},${(w + CS).toFixed(4)})`;
   const q = `[out:json][timeout:60];${waysIn(bb)};out geom qt;is_in(${cl.toFixed(5)},${co.toFixed(5)})->.i;(area.i[boundary=administrative][admin_level~"^(7|8|9|10|11)$"][name];area.i[place~"^(suburb|quarter|neighbourhood)$"][name];);out tags;`;
-  const j = await overpass(q, cl, co);
+  const j = await overpass(q, cl, co, 45000);
   const d = buildCell(key, j);
   await DB.put('cells', key, d);
   loading.delete(key);
@@ -514,13 +519,13 @@ function ensureArea(a, kind, lat, lon) {
   areaLoading.add(a.id);
   DB.get('areas', String(a.id)).then(d => {
     if (d && d.v === 1) { areaLoading.delete(a.id); setArea(d); }
-    else enqueue({ k: 'a:' + a.id, run: () => fetchArea(a, kind, lat, lon), fail: () => areaLoading.delete(a.id) });
+    else enqueue({ k: 'a:' + a.id, pri: 1, run: () => fetchArea(a, kind, lat, lon), fail: () => areaLoading.delete(a.id) });
   });
 }
 async function fetchArea(a, kind, lat, lon) {
   const city = kind === 'city';
   const q = `[out:json][timeout:${city ? 180 : 90}];area(${a.id})->.a;${waysIn('(area.a)')}->.w;${city ? '' : '.w out ids;'}make stat len=w.sum(length());out;`;
-  const j = await overpass(q, lat, lon);
+  const j = await overpass(q, lat, lon, city ? 200000 : 120000);
   const st = j.elements.find(e => e.type === 'stat');
   if (!st || !st.tags) throw new Error('no total');
   const d = { v: 1, id: a.id, name: a.name, kind, total: +st.tags.len || 0, ways: city ? null : j.elements.filter(e => e.type === 'way').map(e => e.id) };
@@ -709,8 +714,8 @@ function renderHud() {
   const ar = c && ((c.dist && areas.get(c.dist.id)) || (c.city && areas.get(c.city.id)));
   if (ar) { name = ar.name; sub = `<b>${fmtPct(ar.total ? areaWalked(ar) / ar.total * 100 : 0)}</b> of streets explored`; }
   else if (c && (c.dist || c.city)) { name = (c.dist || c.city).name; sub = 'Counting streets…'; }
-  else if (queue.length || busy) sub = 'Downloading streets…';
-  else if (netErr) sub = 'No street data yet. Offline?';
+  else if (pending()) sub = `Downloading streets… ${pending()} left`;
+  else if (netErr) sub = 'Street data failed. See Places';
   else sub = walkedTotal ? `<b>${fmtLen(walkedTotal)}</b> of streets explored` : 'Walk to clear the fog';
   $('hPlace').textContent = name; $('hSub').innerHTML = sub;
 }
@@ -737,9 +742,10 @@ function renderPlaces() {
     if (c.dist && (!c.city || c.dist.id !== c.city.id)) g.d.set(c.dist.id, c.dist);
   }
   let h = '';
-  const left = queue.length + (busy ? 1 : 0);
-  if (left) h += `<p class="note">Downloading street data… ${left} left</p>`;
-  else if (netErr) h += `<p class="note err">Some street data could not be downloaded. It will retry when you're online.</p>`;
+  const left = pending();
+  if (left) h += `<p class="note">Downloading street data… ${left} left. District totals can take up to a minute each.</p>`;
+  else if (netErr) h += `<p class="note err">Some street data could not be downloaded. It will retry when you reopen the app online.</p>`;
+  if (lastErr) h += `<p class="note err">Last problem: ${esc(lastErr)}</p>`;
   if (!groups.size) h += `<p class="empty">Start exploring: the places you walk through appear here, with how much of their streets you've covered.</p>`;
   const list = [...groups.values()].map(g => { const a = g.city && areas.get(g.city.id); return { g, a, w: a ? areaWalked(a) : 0 }; }).sort((x, y) => y.w - x.w);
   for (const { g, a, w } of list) {
