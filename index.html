@@ -24,6 +24,9 @@ html,body{margin:0;height:100%;background:var(--fog);color:var(--ink);font:16px/
 .leaflet-tile-pane{filter:grayscale(1) brightness(1.08) contrast(.9)}
 .leaflet-control-attribution{background:rgba(17,24,39,.7)!important;color:var(--muted)!important;font-size:11px}
 .leaflet-control-attribution a{color:#d1d5db!important}
+.leaflet-top.leaflet-left{top:calc(env(safe-area-inset-top) + 96px)}
+.leaflet-control-scale{margin-left:14px!important}
+.leaflet-control-scale-line{background:rgba(17,24,39,.75);color:#e5e7eb;border:2px solid #e5e7eb;border-top:0;font-size:12px;font-weight:600;padding:1px 6px;line-height:1.4}
 button{font:inherit;cursor:pointer}
 button:focus-visible,.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
 .top{position:fixed;top:calc(env(safe-area-inset-top) + 12px);left:12px;right:12px;z-index:1000;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-radius:18px;background:var(--panel);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border:1px solid var(--line);color:inherit;text-align:left}
@@ -56,6 +59,9 @@ dialog::backdrop{background:rgba(0,0,0,.5)}
 .pane{padding:10px 16px calc(env(safe-area-inset-bottom) + 20px);overflow-y:auto}
 .card{padding:12px 14px;border-radius:14px;background:var(--card);margin:0 0 8px}
 .card.city{background:#113c38}
+.card[data-go]{cursor:pointer}
+.card[data-go]:active{filter:brightness(1.25)}
+.chev{margin-left:8px;color:var(--muted);font-weight:400}
 .r1{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pc{font-weight:700;color:var(--teal);white-space:nowrap}
@@ -120,6 +126,8 @@ select{font:inherit;font-size:16px;background:var(--card);color:var(--ink);borde
     <input type="range" id="rad" min="15" max="80" step="5">
     <div class="row"><div><label for="acc">Ignore GPS worse than</label><small>Filters jumpy readings near tall buildings</small></div>
       <select id="acc"><option value="20">±20 m</option><option value="40">±40 m</option><option value="75">±75 m</option><option value="150">±150 m</option></select></div>
+    <div class="row"><div><label for="alerts">Milestone alerts</label><small>New districts and cities, and 5%, 10%, 25%… of their streets</small></div>
+      <select id="alerts"><option value="1">On</option><option value="0">Off</option></select></div>
     <div class="row"><div>Demo walk<small>A simulated stroll from the map centre, kept separate from your real map</small></div><button class="btn" id="btnDemo">Try it</button></div>
     <div class="grid">
       <button class="btn" id="btnExport">Export backup</button>
@@ -200,6 +208,7 @@ L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
 map.attributionControl.setPrefix(false);
+L.control.scale({ position: 'topleft', imperial: false, maxWidth: 120 }).addTo(map);
 if (cfg.view) map.setView([cfg.view[0], cfg.view[1]], cfg.view[2]); else map.setView([30, 0], 3);
 
 /* ================= fog layer ================= */
@@ -585,6 +594,44 @@ function areaWalked(a) {
   else for (const c of cells.values()) if (c.city && c.city.id === a.id) w += c.wl;
   return w;
 }
+
+/* ================= milestones ================= */
+// Levels reached per area id. A place first seen with little walked = "new place";
+// a place first seen with more walked (e.g. data from before this feature) is recorded silently.
+const MS_STEPS = { district: [5, 10, 25, 50, 75, 90], city: [1, 5, 10, 25, 50] };
+const msDone = LS.get('fog-ms', {});
+let msT = 0;
+function checkMilestones(c) {
+  if (!c || demo || watch === null || msT > Date.now() - 3000) return;   // live walks only, at most every 3 s
+  msT = Date.now();
+  let dirty = false;
+  for (const ref of [c.dist, c.city]) {
+    const a = ref && areas.get(ref.id);
+    if (!a || !a.total) continue;
+    const kind = a.ways ? 'district' : 'city', w = areaWalked(a), pct = w / a.total * 100;
+    const steps = MS_STEPS[kind], lvl = steps.filter(s => pct >= s).length, prev = msDone[a.id];
+    if (prev === undefined) {
+      msDone[a.id] = lvl; dirty = true;
+      if (w < 300) {
+        if (kind === 'city') notify(`Welcome to ${a.name}`, 'A new city to explore. Its streets now count towards your map.');
+        else notify('New district discovered', c.city && c.city.id !== a.id ? `${a.name} · ${c.city.name}` : a.name);
+      }
+    } else if (lvl > prev) {
+      msDone[a.id] = lvl; dirty = true;
+      notify(`${a.name}: ${steps[lvl - 1]}% explored`, `${fmtLen(w)} of ${fmtLen(a.total)} of streets walked. Keep going!`);
+    }
+  }
+  if (dirty) LS.set('fog-ms', msDone);
+}
+let notifId = Date.now() % 1e6, holdStatus = 0;
+function notify(title, body) {
+  if (cfg.alerts === false) return;
+  status(`🎉 ${title}`); holdStatus = Date.now() + 8000;
+  if (!NATIVE || !(CAP.isPluginAvailable && CAP.isPluginAvailable('LocalNotifications'))) return;
+  CAP.nativePromise('LocalNotifications', 'schedule', {
+    notifications: [{ id: ++notifId, title, body, smallIcon: 'ic_stat_fog', iconColor: '#14b8a6' }]
+  }).catch(() => {});
+}
 window.addEventListener('online', () => { netErr = false; if (S) ensureCellsFor(S.pts, false); });
 
 /* ================= position ================= */
@@ -608,7 +655,7 @@ function onFix(lat, lng, acc) {
   lastFix = { p, acc };
   you(p, acc);
   if (acc > cfg.maxAcc) { status(`Weak GPS (±${Math.round(acc)} m), waiting for a better fix`, true); return; }
-  if (!demo) status(`Exploring · GPS ±${Math.round(acc)} m`);
+  if (!demo && Date.now() > holdStatus) status(`Exploring · GPS ±${Math.round(acc)} m`);
   ensureCell(cellKeyOf(lat, lng), true);
   let changed = false;
   if (S.last) {
@@ -630,6 +677,7 @@ function onFix(lat, lng, acc) {
   if (cur) cur.e = Date.now();
   if (changed) { save(); redraw(); }
   ui(); if (cur) histTick();
+  checkMilestones(cells.get(cellKeyOf(lat, lng)));
 }
 
 /* ================= tracking ================= */
@@ -772,9 +820,9 @@ function renderTab() {
   for (const p of sheet.querySelectorAll('.pane')) p.hidden = p.dataset.t !== tab;
   if (tab === 'places') renderPlaces(); else if (tab === 'history') renderHistory(); else renderSettings();
 }
-function card(name, w, total, cls) {
+function card(name, w, total, cls, go) {
   const p = total ? w / total * 100 : 0;
-  return `<div class="card ${cls || ''}"><div class="r1"><span class="nm">${esc(name)}</span><span class="pc">${total ? fmtPct(p) : '…'}</span></div>
+  return `<div class="card ${cls || ''}"${go ? ` data-go="${go}" role="button" tabindex="0"` : ''}><div class="r1"><span class="nm">${esc(name)}</span><span class="pc">${total ? fmtPct(p) : '…'}${go ? '<span class="chev">›</span>' : ''}</span></div>
     <div class="prog"><i style="width:${Math.min(100, p).toFixed(2)}%"></i></div>
     <div class="meta">${total ? `${fmtLen(w)} of ${fmtLen(total)} of streets` : 'Counting streets…'}</div></div>`;
 }
@@ -793,14 +841,39 @@ function renderPlaces() {
   if (lastErr) h += `<p class="note err">Last problem: ${esc(lastErr)}</p>`;
   if (!groups.size) h += `<p class="empty">Start exploring: the places you walk through appear here, with how much of their streets you've covered.</p>`;
   const list = [...groups.values()].map(g => { const a = g.city && areas.get(g.city.id); return { g, a, w: a ? areaWalked(a) : 0 }; }).sort((x, y) => y.w - x.w);
+  if (groups.size) h += `<p class="note">Tap a place to see it on the map.</p>`;
   for (const { g, a, w } of list) {
-    if (g.city) h += card(g.city.name, w, a ? a.total : 0, 'city');
+    if (g.city) h += card(g.city.name, w, a ? a.total : 0, 'city', 'c' + g.city.id);
     const ds = [...g.d.values()].map(d => { const da = areas.get(d.id), dw = da ? areaWalked(da) : 0; return { d, da, dw, p: da && da.total ? dw / da.total : 0 }; }).sort((x, y) => y.p - x.p);
-    if (ds.length) h += '<div class="dlist">' + ds.map(x => card(x.d.name, x.dw, x.da ? x.da.total : 0)).join('') + '</div>';
+    if (ds.length) h += '<div class="dlist">' + ds.map(x => card(x.d.name, x.dw, x.da ? x.da.total : 0, '', 'd' + x.d.id)).join('') + '</div>';
   }
   if (walkedTotal) h += `<p class="note">All streets explored: <b>${fmtLen(walkedTotal)}</b></p>`;
   $('pPlaces').innerHTML = h;
 }
+// Fly the map to the explored part of a city ('c' + id) or district ('d' + id).
+function goPlace(go) {
+  const id = Number(go.slice(1)), isCity = go[0] === 'c';
+  let b = null;
+  for (const c of cells.values()) {
+    const a = isCity ? c.city : c.dist;
+    if (!a || a.id !== id) continue;
+    if (!c.wl && c !== hereCell()) continue;
+    const cb = L.latLngBounds([c.s, c.w], [c.s + CS, c.w + CS]);
+    b = b ? b.extend(cb) : cb;
+  }
+  if (!b) return;
+  // Tighten to the walked points inside those cells, so the view shows the explored streets.
+  let pb = null;
+  for (const p of S.pts) {
+    const ll = L.latLng(p[0], p[1]);
+    if (b.contains(ll)) pb = pb ? pb.extend(ll) : L.latLngBounds(ll, ll);
+  }
+  sheet.close();
+  follow = false; $('btnCenter').classList.add('off');
+  map.fitBounds(pb || b, { padding: [60, 60], maxZoom: 16, animate: false });
+  draw();
+}
+$('pPlaces').addEventListener('click', e => { const el = e.target.closest('[data-go]'); if (el) goPlace(el.dataset.go); });
 function renderHistory() {
   const now = new Date();
   const week = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7).getTime();
@@ -821,6 +894,7 @@ function renderHistory() {
 function renderSettings() {
   $('rad').value = cfg.radius; $('radOut').textContent = cfg.radius + ' m';
   $('acc').value = String(cfg.maxAcc);
+  $('alerts').value = cfg.alerts === false ? '0' : '1';
   $('btnDemo').textContent = demo ? 'Stop' : 'Try it';
 }
 for (const b of sheet.querySelectorAll('.tabs button')) b.addEventListener('click', () => { tab = b.dataset.t; renderTab(); });
@@ -837,6 +911,7 @@ $('rad').addEventListener('input', e => {
   S.area = new Set(); S.pts.forEach(mark); draw(); ui();
 });
 $('acc').addEventListener('change', e => { cfg.maxAcc = +e.target.value; saveCfg(); });
+$('alerts').addEventListener('change', e => { cfg.alerts = e.target.value === '1'; saveCfg(); });
 $('btnDemo').addEventListener('click', () => { sheet.close(); if (demo) stopDemo(); else startDemo(); });
 $('btnExport').addEventListener('click', async () => {
   const json = JSON.stringify({ app: 'fog-map', v: 1, pts: S.pts, dist: Math.round(S.dist) });
