@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fog Map themed (Android 13+ monochrome) icon: shape only, the system picks the colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M54,31a23,23 0,1 1,0 46a23,23 0,1 1,0 -46z"
+        android:strokeColor="#FFFFFF" android:strokeWidth="3" />
+    <group>
+        <clip-path android:pathData="M54,31a23,23 0,1 1,0 46a23,23 0,1 1,0 -46z" />
+        <path android:pathData="M28,46H80M28,63H80M45,28V80M64,28V80"
+            android:strokeColor="#FFFFFF" android:strokeAlpha="0.45" android:strokeWidth="2.5" />
+        <path android:pathData="M28,63H64V46H80"
+            android:strokeColor="#FFFFFF" android:strokeWidth="4.5"
+            android:strokeLineCap="round" android:strokeLineJoin="round" />
+    </group>
+</vector>
